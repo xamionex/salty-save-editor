@@ -1,5 +1,5 @@
 [package]
-name = "sas-save-editor"
+name = "salty-save-editor"
 version = "1.5.0"
 edition = "2024"
 
