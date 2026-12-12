@@ -1,20 +1,24 @@
 [package]
 name = "sas-save-editor"
-version = "1.4.9"
+version = "1.5.0"
 edition = "2024"
 
 [dependencies]
 sas-parser = { git = "https://github.com/xamionex/sas-parser.git" }
 sas-ui = { git = "https://github.com/xamionex/sas-ui.git" }
-eframe = { version = "0.36.2", features = ["glow"] }
-rfd = "0.17.2"
+eframe = { version = "0.36.2", default-features = false, features = ["default_fonts", "glow", "links", "wgpu", "x11"] }
+rfd = "0.18.0"
 directories = "6.0.0"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 hide_console = "0.2.1"
 egui = "0.36.2"
 image = "0.25.10"
-winit = "0.30.13"
+winit = { version = "0.30.13", default-features = false, features = ["x11"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+eframe = { version = "0.36.2", default-features = false, features = ["accesskit", "wayland"] }
+winit = { version = "0.30.13", default-features = false, features = ["wayland"] }
 
 [build-dependencies]
 winres = "0.1.12"
@@ -31,3 +35,8 @@ opt-level = "z"
 lto = true
 codegen-units = 1
 strip = true
+
+# Temporary backport for native Wayland file drag and drop.
+# Remove when eframe moves to a winit 0.31 release with Wayland DnD.
+[patch.crates-io]
+winit = { git = "https://github.com/FairyHmm/winit", rev = "96547a07cb946e19b1ad56007dafa0a890f38cf2" }

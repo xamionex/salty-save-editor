@@ -101,10 +101,11 @@ pub struct SaveEditorConfig {
     #[serde(default = "default_true")]
     pub save_window_position: bool,
 
-    /// On Wayland, run through XWayland so the window position can be saved.
-    /// Native Wayland does not let clients read their own position, this only matters on Wayland sessions and is off by default.
+    /// Force the app through XWayland on Wayland as a drag-and-drop fallback.
+    /// Native Wayland drops work through the patched winit build; turn this on only if they fail
+    /// on your compositor. Off by default.
     #[serde(default)]
-    pub force_x11_for_position: bool,
+    pub force_x11: bool,
 
     /// Remember and restore the window state (maximized) on startup.
     #[serde(default = "default_true")]
@@ -221,7 +222,7 @@ impl Default for SaveEditorConfig {
             artifact_list_width: 0.0,
             artifact_sidebar_width: 0.0,
             save_window_position: true,
-            force_x11_for_position: false,
+            force_x11: false,
             save_window_state: true,
             window_pos: None,
             window_size: None,

@@ -906,16 +906,27 @@ impl SaveEditor {
                     }
                     if ui
                         .checkbox(
-                            &mut self.config.force_x11_for_position,
-                            "Force XWayland for position saving (Wayland only)",
+                            &mut self.config.force_x11,
+                            "Force XWayland on Wayland (drag and drop fallback)",
                         )
                         .on_hover_text(
-                            "Native Wayland cannot read the window position. \
-                             Enabling this runs the app through XWayland so the position can be saved.",
+                            "Native Wayland drag and drop uses the patched winit build. Enable this \
+                             only if drops fail on your compositor; it runs the app through XWayland \
+                             and may affect fractional scaling.",
                         )
                         .changed()
                     {
                         self.config_save_timer = 0.1;
+                    }
+                    #[cfg(target_os = "linux")]
+                    if self.config.force_x11
+                        && std::env::var("WAYLAND_DISPLAY").is_ok()
+                        && std::env::var("DISPLAY").is_err()
+                    {
+                        ui.colored_label(
+                            egui::Color32::YELLOW,
+                            "XWayland is not available. Disable Force XWayland or install XWayland.",
+                        );
                     }
                     if ui
                         .checkbox(
@@ -1077,6 +1088,21 @@ impl SaveEditor {
 impl eframe::App for SaveEditor {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut Frame) {
         let ctx = ui.ctx();
+
+        // Drag and drop: open the first dropped file, matching the "drop one into the window" text.
+        let dropped_path = ctx.input(|input| {
+            input
+                .raw
+                .dropped_files
+                .iter()
+                .find_map(|file| {
+                    let path = file.path();
+                    (!path.as_os_str().is_empty()).then(|| path.to_path_buf())
+                })
+        });
+        if let Some(path) = dropped_path {
+            self.open_path(path);
+        }
 
         // Apply the custom theme (or keep tracking the system theme until customized).
         if self.theme_customized {
@@ -1329,7 +1355,7 @@ impl eframe::App for SaveEditor {
                     self.conversion_just_happened = false;
                 }
             } else {
-                ui.label("Open a Salt and Sanctuary or Sacrifice .slv save.");
+                ui.label("Open a Salt and Sanctuary or Sacrifice .slv save, or drop one into the window.");
                 if ui.button("Open Save File").clicked() {
                     self.load_requested = true;
                 }

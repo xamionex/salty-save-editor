@@ -85,6 +85,9 @@ Open a `datN.slv` file, or drop one into the window. Set the game folder in Sett
 item icons, monster sprites and the skill tree. Close the game before editing a save, and keep the
 generated backup until the edited save loads correctly.
 
+Native Wayland file drops work through a patched winit build. If drops fail on your compositor,
+enable `Force XWayland on Wayland` in Settings to run the editor through XWayland as a fallback.
+
 ## Notes
 
 - Salt and Sanctuary saves have no checksum.
