@@ -11,8 +11,8 @@ use sas_parser::sas1::{Equipment, EquippedLoot, Item, SaveData};
 use std::collections::HashMap;
 
 /// Highest upgrade level the game lets an item reach.
-const MAX_UPGRADE: i32 = 7;
-const MAX_COUNT: i32 = 9999;
+pub(crate) const MAX_UPGRADE: i32 = 7;
+pub(crate) const MAX_COUNT: i32 = 9999;
 
 /// Slot ids handed to the tab. The tab never looks inside them.
 const SLOT_HELM: usize = 0;

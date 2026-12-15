@@ -23,6 +23,7 @@ pub enum Sas1Tab {
     Sanctuaries,
     Salt,
     Randomizer,
+    ConvertSave,
 }
 
 fn face_crop(image: RgbaImage) -> RgbaImage {
@@ -132,6 +133,9 @@ pub struct Sas1State {
     pub selected_starting_class: Option<usize>,
     pub config_dirty: bool,
     pub new_flag: String,
+    /// Vanilla catalogs for the game's data set (never the loader overrides), used by conversion.
+    pub vanilla_limits: Option<crate::convert::Sas1VanillaLimits>,
+    pub vanilla_limits_error: Option<String>,
 }
 
 impl Default for Sas1State {
@@ -161,6 +165,8 @@ impl Default for Sas1State {
             selected_starting_class: None,
             config_dirty: false,
             new_flag: String::new(),
+            vanilla_limits: None,
+            vanilla_limits_error: None,
         }
     }
 }
@@ -201,15 +207,39 @@ impl Sas1State {
 
         let loot =
             LootCatalog::load(&loot_path).map_err(|e| format!("{}: {e}", loot_path.display()))?;
-        self.loot_names = loot.name_index();
+        let loot_index = loot.name_index();
+        self.loot_names = loot_index.clone();
         self.loot = Some(loot);
-        self.monsters = Some(
-            MonsterCatalog::load(&monster_path)
-                .map_err(|e| format!("{}: {e}", monster_path.display()))?,
-        );
+        let monsters =
+            MonsterCatalog::load(&monster_path).map_err(|e| format!("{}: {e}", monster_path.display()))?;
+        let monster_names: HashSet<String> =
+            monsters.monsters.iter().map(|monster| monster.name.clone()).collect();
+        self.monsters = Some(monsters);
         self.skilltree = SkillTreeCatalog::load(&skill_path).ok();
         if self.skilltree.is_none() && using_override {
             self.skilltree = SkillTreeCatalog::load(&game_skill_path).ok();
+        }
+        // Vanilla conversion limits always use the game's own skill tree file, not the override.
+        match SkillTreeCatalog::load(&game_skill_path) {
+            Ok(tree) => {
+                self.vanilla_limits = Some(crate::convert::Sas1VanillaLimits::new(
+                    enhanced,
+                    loot_index
+                        .into_iter()
+                        .map(|(name, (category, position))| {
+                            (name, (category as i32, position as i32))
+                        })
+                        .collect(),
+                    tree.nodes.len(),
+                    Some(monster_names),
+                ));
+                self.vanilla_limits_error = None;
+            }
+            Err(error) => {
+                self.vanilla_limits = None;
+                self.vanilla_limits_error =
+                    Some(format!("{}: {error}", game_skill_path.display()));
+            }
         }
         self.skilltree_ext = sas_parser::sas1::SkillTreeExtFile::default();
         self.skilltree_ext_error = None;
@@ -597,6 +627,7 @@ impl SaveEditor {
                             (Sas1Tab::Sanctuaries, "Sanctuaries"),
                             (Sas1Tab::Salt, "Salt"),
                             (Sas1Tab::Randomizer, "Randomizer"),
+                            (Sas1Tab::ConvertSave, "Convert modded to vanilla save"),
                         ],
                     );
                 });
@@ -672,6 +703,9 @@ impl SaveEditor {
             }
             Sas1Tab::Salt => crate::tabs::misc::sas1::salt(ui, &mut save),
             Sas1Tab::Randomizer => crate::tabs::misc::sas1::randomizer(ui, &slot.randomizer),
+            Sas1Tab::ConvertSave => {
+                self.show_sas1_convert_save_ui(ui, &mut save, &mut slot.randomizer)
+            }
         }
 
         if self.sas1.config_dirty {

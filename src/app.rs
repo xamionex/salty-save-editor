@@ -151,6 +151,11 @@ pub struct SaveEditor {
     // Modded -> vanilla conversion
     pub conversion_target_version: i32,
     pub conversion_just_happened: bool,
+    pub conversion_confirm_sanitize: bool,
+    pub conversion_status: Option<String>,
+    /// Vanilla SaS2 loot/skill tree/monster counts loaded from the game folder, not overrides.
+    pub sas2_vanilla_limits: Option<crate::convert::Sas2VanillaLimits>,
+    pub sas2_vanilla_limits_error: Option<String>,
 
     // MD5 hash override
     pub hash_edit_string: String,
@@ -277,6 +282,10 @@ impl SaveEditor {
 
             conversion_target_version: 19,
             conversion_just_happened: false,
+            conversion_confirm_sanitize: false,
+            conversion_status: None,
+            sas2_vanilla_limits: None,
+            sas2_vanilla_limits_error: None,
 
             hash_edit_string: String::new(),
             use_custom_hash: false,
@@ -361,6 +370,7 @@ impl SaveEditor {
                 }
             }
         }
+        self.refresh_sas2_vanilla_limits(game_path);
     }
 
     /// Pick either game folder. The game is detected from the folder layout.
@@ -433,6 +443,8 @@ impl SaveEditor {
                         self.hash_edit_string.clear();
                         self.use_custom_hash = false;
                         self.conversion_just_happened = false;
+                        self.conversion_confirm_sanitize = false;
+                        self.conversion_status = None;
                         self.sas1.active_tab = crate::sas1_ui::Sas1Tab::Stats;
                         self.sas1.selected_starting_class = None;
                         self.equipment_ui.reset();
@@ -468,6 +480,8 @@ impl SaveEditor {
                     self.hash_edit_string.clear();
                     self.use_custom_hash = false;
                     self.conversion_just_happened = false;
+                    self.conversion_confirm_sanitize = false;
+                    self.conversion_status = None;
                     if let Some(game_path) = self.config.game_path.clone() {
                         if self.catalog.is_none()
                             || self.monster_catalog.is_none()
@@ -546,7 +560,7 @@ impl SaveEditor {
 
     /// Create a numbered backup of `original_path` (e.g. `file.slv.3.bak`).
     /// Scans the parent directory to find the next unused index.
-    fn create_backup(original_path: &Path) -> Option<PathBuf> {
+    pub(crate) fn create_backup(original_path: &Path) -> Option<PathBuf> {
         if !original_path.exists() {
             return None;
         }

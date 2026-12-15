@@ -4,6 +4,7 @@ pub mod atlas;
 pub mod beasts;
 pub mod catalog;
 pub mod config;
+pub mod convert;
 pub mod export;
 pub mod items;
 pub mod looks;

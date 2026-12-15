@@ -43,7 +43,22 @@ versioned and hashed. Game-specific tabs appear automatically.
   loads the deployed loader override tree and `skilltree_ext.json` before the game file when
   present.
 - Cosmetics: skin, hair, beard and eye pickers with a live rendered character preview.
-- Flags, Beasts (with monster sprites), Creeds, Sanctuaries, Salt and Randomizer tabs.
+- Flags, Beasts (with monster sprites), Creeds, Sanctuaries, Salt, Randomizer and Convert tabs.
+- Convert modded to vanilla save: shows a preview of changes (custom inventory stacks, equipment
+  references, skill unlocks outside the vanilla tree, custom class unlocks, creed/sanctuary values
+  and custom bestiary entries). Vanilla item names and skill tree node count come from the game's
+  `loot/data/<variant>/loot.zlx` and `skilltree/data/<variant>/skilltree.zsx` for the save's
+  Enhanced/Classic data set, never from `BepInEx/config` loader overrides. Surviving vanilla items
+  get their category corrected and their upgrade clamped to 7, count clamped to 9999, and creed
+  link reset to 0 when out of range. Equipment slots pointing at removed items or wrong item
+  categories are cleared; other slots get their category and catalog position refreshed from the
+  vanilla loot catalog, including the +128 offhand weapon encoding. Valid vanilla class unlocks
+  and the game's -1 "no creed" / "no sanctuary" values are kept; custom or invalid class unlocks
+  reset to a safe vanilla class (Knight when its nodes exist in the vanilla tree, otherwise
+  Chef/Pauper's empty unlocks). "Convert and Save As..." writes a new save and leaves the original
+  untouched; if an existing file is chosen, a numbered `.bak` backup is created first. "Sanitize
+  Current Save" requires confirmation and only changes the in-memory save until File -> Save
+  writes it (which also creates a numbered backup).
 - JSON export for SaS1 saves.
 - Automatic numbered save backups before writing.
 
@@ -52,6 +67,20 @@ versioned and hashed. Game-specific tabs appear automatically.
 The existing SaS2 tabs are kept: Stats, Equipment, Skill Tree, Cosmetics, Flags, Bestiary,
 Faction, Artifacts and Convert Save. SaS2 item icons, monster textures, skill tree and player
 preview use the same shell.
+
+Convert Save shows a preview of the vanilla cleanup before writing: removes inventory/stockpile
+stacks outside the game's `Loot/data/loot.zls` catalog (not the loader override), clamps upgrade
+to 10 and count to 999, remaps equipped indices to surviving stacks and clears dangling ones,
+clears skill unlocks outside the game's `SkillTree/data/skilltree.zsx` node count (not the
+override tree), clears class unlock ids outside that tree, resets custom class indices in
+`cosmetics[8]` (8 or higher) to Assassin (0) and aligns the class unlock slots with Assassin's
+starting skills, resets appearance and crime indices outside the vanilla cosmetic catalogs and
+the unused `cosmetics[10]` slot to 0, and truncates extra bestiary entries beyond the vanilla
+monster count. Mod-only item fields are dropped when writing the vanilla save format. "Convert
+and Save As..." writes a new file and leaves the original untouched; if an existing file is
+chosen, a numbered `.bak` backup is created first. "Sanitize Current Save" requires confirmation
+and only changes the in-memory save until File -> Save writes it (which also creates a numbered
+backup).
 
 ## Common features
 
