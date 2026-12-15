@@ -141,6 +141,7 @@ pub struct SaveEditor {
     /// True once the user customized the theme; then it is applied and stored in the config.
     pub theme_customized: bool,
     pub theme_window_open: bool,
+    pub theme_editor: crate::theme::ThemeEditorState,
 
     // Modded -> vanilla conversion
     pub conversion_target_version: i32,
@@ -263,6 +264,7 @@ impl SaveEditor {
             theme,
             theme_customized,
             theme_window_open: false,
+            theme_editor: Default::default(),
 
             conversion_target_version: 19,
             conversion_just_happened: false,
@@ -983,8 +985,12 @@ impl SaveEditor {
             return;
         }
 
-        let response =
-            crate::theme::show_theme_window(ctx, &mut self.theme_window_open, &mut self.theme);
+        let response = crate::theme::show_theme_window(
+            ctx,
+            &mut self.theme_window_open,
+            &mut self.theme,
+            &mut self.theme_editor,
+        );
         if response.reset_default {
             self.theme_customized = false;
             self.config.theme = None;

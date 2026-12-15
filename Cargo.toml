@@ -27,8 +27,8 @@ winres = "0.1.12"
 #[patch."https://github.com/xamionex/sas-parser.git"]
 #sas-parser = { path = "../sas-parser" }
 
-#[patch."https://github.com/xamionex/sas-ui.git"]
-#sas-ui = { path = "../sas-ui" }
+[patch."https://github.com/xamionex/sas-ui.git"]
+sas-ui = { path = "../sas-ui" }
 
 [profile.release]
 opt-level = "z"
