@@ -1300,7 +1300,7 @@ impl eframe::App for SaveEditor {
                 egui::Panel::top("tabs")
                     .show_separator_line(false)
                     .show(ui, |ui| {
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             crate::tabs::tab_bar(
                                 ui,
                                 self.config.tabs_font_size,
