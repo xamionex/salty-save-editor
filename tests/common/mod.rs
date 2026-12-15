@@ -303,6 +303,8 @@ pub fn sas2_tree() -> sas_parser::skilltree::SkillTreeCatalog {
             node(3, 10, 3, [0, -1], 100.0, 100.0),
             node(4, 12, 1, [-1, -1], 400.0, 400.0),
         ],
+        imgs: Vec::new(),
+        trailing: Vec::new(),
     }
 }
 

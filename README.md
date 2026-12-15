@@ -35,9 +35,13 @@ versioned and hashed. Game-specific tabs appear automatically.
 ## Salt and Sanctuary
 
 - Stats: name, level, NG level, salt, gold, time played, kills, deaths, hardcore, sanctuary
-  counters and the six attributes computed from the skill tree.
+  counters, the six vanilla attributes plus the extended Vitality and Luck stats, and Creed 1-4
+  item contributions computed from the skill tree.
 - Equipment: inventory grid with item icons, equipment slots, and an Add Items catalog browser.
-- Skill Tree: pan and zoom node graph from `skilltree.zsx`, with node icons and unlock editing.
+- Skill Tree: pan and zoom node graph with node icons, unlock editing, background image layers
+  (`logosegs` for SaS1, `logos` for SaS2), custom nodes and custom max levels. The save editor
+  loads the deployed loader override tree and `skilltree_ext.json` before the game file when
+  present.
 - Cosmetics: skin, hair, beard and eye pickers with a live rendered character preview.
 - Flags, Beasts (with monster sprites), Creeds, Sanctuaries, Salt and Randomizer tabs.
 - JSON export for SaS1 saves.

@@ -2,11 +2,11 @@
 mod common;
 use common::*;
 use eframe::egui;
-use sas_save_editor::atlas::MonsterTextureCache;
-use sas_save_editor::beasts::BeastBackend;
-use sas_save_editor::beasts::sas1::Sas1Beasts;
-use sas_save_editor::beasts::sas2::Sas2Beasts;
-use sas_save_editor::sas1_ui::Sas1State;
+use salty_save_editor::atlas::MonsterTextureCache;
+use salty_save_editor::beasts::BeastBackend;
+use salty_save_editor::beasts::sas1::Sas1Beasts;
+use salty_save_editor::beasts::sas2::Sas2Beasts;
+use salty_save_editor::sas1_ui::Sas1State;
 
 #[test]
 fn sas2_entries_are_grouped_like_the_resalinated_app() {

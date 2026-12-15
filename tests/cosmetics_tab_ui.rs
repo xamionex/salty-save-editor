@@ -4,14 +4,14 @@ mod common;
 use common::harness::Screen;
 use common::*;
 use eframe::egui;
-use sas_save_editor::config::SaveEditorConfig;
-use sas_save_editor::looks::sas1::Sas1Looks;
-use sas_save_editor::looks::sas2::Sas2Looks;
-use sas_save_editor::looks::{
+use salty_save_editor::config::SaveEditorConfig;
+use salty_save_editor::looks::sas1::Sas1Looks;
+use salty_save_editor::looks::sas2::Sas2Looks;
+use salty_save_editor::looks::{
     Choice, CosmeticsBackend, Note, PreviewLine, PreviewPanel, Readiness, SlotSpec, SlotStyle,
 };
-use sas_save_editor::sas1_ui::Sas1State;
-use sas_save_editor::tabs::cosmetics;
+use salty_save_editor::sas1_ui::Sas1State;
+use salty_save_editor::tabs::cosmetics;
 
 struct Mock {
     ready: bool,

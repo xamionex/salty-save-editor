@@ -4,10 +4,10 @@ use common::*;
 use eframe::egui;
 use sas_parser::cosmetics::{ColorCatalog, HairCatalog};
 use sas_parser::sas1::{STARTING_CLASSES, class_for_unlocks};
-use sas_save_editor::looks::sas1::Sas1Looks;
-use sas_save_editor::looks::sas2::Sas2Looks;
-use sas_save_editor::looks::{CosmeticsBackend, Readiness, SlotStyle};
-use sas_save_editor::sas1_ui::Sas1State;
+use salty_save_editor::looks::sas1::Sas1Looks;
+use salty_save_editor::looks::sas2::Sas2Looks;
+use salty_save_editor::looks::{CosmeticsBackend, Readiness, SlotStyle};
+use salty_save_editor::sas1_ui::Sas1State;
 
 // ---------- Salt and Sacrifice ----------
 

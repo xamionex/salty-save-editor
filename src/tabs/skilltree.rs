@@ -1,9 +1,10 @@
 //! Skill tree tab shared by every game.
 //! All game specific data access goes through `TreeBackend`, so this file owns the canvas, selection, quick binds and sidebar for both games.
 use crate::config::SaveEditorConfig;
-use crate::skills::{Currency, NodeGeom, TreeBackend, TreeStatus};
+use crate::skills::{BackgroundCell, BackgroundImage, Currency, NodeGeom, TreeBackend, TreeStatus};
 use crate::tabs::multisel::GridSel;
 use eframe::egui;
+use egui::epaint::{Mesh, Vertex};
 use egui::{Rect, Stroke, Ui, Vec2, pos2};
 use std::collections::{HashMap, HashSet, VecDeque};
 
@@ -39,6 +40,74 @@ impl TreeUi {
     pub fn reset(&mut self) {
         *self = Self::default();
     }
+}
+
+fn background_cell_uv(cell: &BackgroundCell, size: Vec2) -> Option<Rect> {
+    if cell.width <= 0 || cell.height <= 0 || size.x <= 0.0 || size.y <= 0.0 {
+        return None;
+    }
+    let x0 = cell.x.max(0) as f32;
+    let y0 = cell.y.max(0) as f32;
+    let x1 = (cell.x + cell.width).min(size.x as i32) as f32;
+    let y1 = (cell.y + cell.height).min(size.y as i32) as f32;
+    if x1 <= x0 || y1 <= y0 {
+        return None;
+    }
+    Some(Rect::from_min_max(
+        pos2(x0 / size.x, y0 / size.y),
+        pos2(x1 / size.x, y1 / size.y),
+    ))
+}
+
+fn background_local_corners(cell: &BackgroundCell, image: &BackgroundImage) -> [(f32, f32); 4] {
+    let origin_x = (cell.origin_x - cell.x as f32) * image.scale_x;
+    let origin_y = (cell.origin_y - cell.y as f32) * image.scale_y;
+    let width = cell.width as f32 * image.scale_x;
+    let height = cell.height as f32 * image.scale_y;
+    [
+        (-origin_x, -origin_y),
+        (width - origin_x, -origin_y),
+        (width - origin_x, height - origin_y),
+        (-origin_x, height - origin_y),
+    ]
+}
+
+fn draw_background_image(
+    painter: &egui::Painter,
+    texture: &egui::TextureHandle,
+    anchor: egui::Pos2,
+    cell: &BackgroundCell,
+    image: &BackgroundImage,
+    uv: Rect,
+    zoom: f32,
+) {
+    let local = background_local_corners(cell, image);
+    let (sin, cos) = image.rotation.sin_cos();
+    let corners = local.map(|(x, y)| {
+        let x = x * zoom;
+        let y = y * zoom;
+        pos2(
+            anchor.x + x * cos - y * sin,
+            anchor.y + x * sin + y * cos,
+        )
+    });
+    let uvs = [
+        pos2(uv.min.x, uv.min.y),
+        pos2(uv.max.x, uv.min.y),
+        pos2(uv.max.x, uv.max.y),
+        pos2(uv.min.x, uv.max.y),
+    ];
+    let tint = egui::Color32::from_rgba_unmultiplied(255, 255, 255, 90);
+    let mut mesh = Mesh::with_texture(texture.id());
+    for (pos, uv) in corners.iter().zip(uvs) {
+        mesh.vertices.push(Vertex {
+            pos: *pos,
+            uv,
+            color: tint,
+        });
+    }
+    mesh.indices.extend_from_slice(&[0, 1, 2, 0, 2, 3]);
+    painter.add(egui::Shape::mesh(mesh));
 }
 
 /// What the tab asks its caller to do after a frame.
@@ -135,6 +204,10 @@ pub fn show(
     };
     let nodes = backend.nodes();
     let terms = backend.terms();
+
+    if let Some(warning) = backend.warning() {
+        ui.colored_label(egui::Color32::YELLOW, warning);
+    }
 
     // Controls
     ui.horizontal(|ui| {
@@ -465,6 +538,38 @@ pub fn show(
             let levels: Vec<i32> = nodes.iter().map(|node| backend.level(node.id)).collect();
             let level_of = |id: usize| levels.get(id).copied().unwrap_or(0);
 
+            // Background image layers render under the node graph.
+            if let Some(background_texture) = backend.background_texture() {
+                let images = backend.background_images();
+                if !images.is_empty() {
+                    let cells = backend.background_cells();
+                    let texture_size = background_texture.size_vec2();
+                    for image in &images {
+                        let Ok(cell_index) = usize::try_from(image.img) else {
+                            continue;
+                        };
+                        let Some(Some(cell)) = cells.get(cell_index) else {
+                            continue;
+                        };
+                        let Some(uv) = background_cell_uv(cell, texture_size) else {
+                            continue;
+                        };
+                        let anchor = to_screen(image.x, image.y);
+                        draw_background_image(
+                            &painter,
+                            &background_texture,
+                            anchor,
+                            cell,
+                            image,
+                            uv,
+                            zoom,
+                        );
+                    }
+                }
+            }
+
+            let link_width = (2.0 * zoom).max(1.0);
+            let link_trim = 66.0 * zoom;
             // Connection lines
             for node in &nodes {
                 let start = to_screen(node.x, node.y);
@@ -488,7 +593,17 @@ pub fn show(
                             egui::Color32::from_gray(80) // neither, dark gray
                         };
 
-                        painter.line_segment([start, end], (2.0 * zoom, line_color));
+                        let direction = end - start;
+                        let distance = direction.length();
+                        if distance <= link_trim * 2.0 {
+                            painter.line_segment([start, end], (link_width, line_color));
+                        } else {
+                            let unit = direction / distance;
+                            painter.line_segment(
+                                [start + unit * link_trim, end - unit * link_trim],
+                                (link_width, line_color),
+                            );
+                        }
                     }
                 }
             }
@@ -499,10 +614,8 @@ pub fn show(
             for node in &nodes {
                 let screen_pos = to_screen(node.x, node.y);
 
-                // Icon size scales with zoom but grows a bit extra when zoomed out
-                let base_size = 64.0 * zoom;
-                let zoom_out_bonus = 1.0 + (0.5 - zoom).max(0.0) * 0.8333;
-                let icon_display_size = base_size * zoom_out_bonus;
+                // Resalinated icon style: 128 px cells drawn at the tree zoom.
+                let icon_display_size = 128.0 * zoom;
 
                 let rect = Rect::from_center_size(
                     screen_pos,

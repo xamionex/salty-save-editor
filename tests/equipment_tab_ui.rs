@@ -4,13 +4,13 @@ use common::harness::Screen;
 use common::*;
 use eframe::egui;
 use egui::Pos2;
-use sas_save_editor::atlas::{AtlasLayout, ItemAtlas};
-use sas_save_editor::config::SaveEditorConfig;
-use sas_save_editor::items::ItemBackend;
-use sas_save_editor::items::sas1::Sas1Items;
-use sas_save_editor::items::sas2::Sas2Items;
-use sas_save_editor::tabs::EquipmentSubTab;
-use sas_save_editor::tabs::equipment::{self, EquipmentUi};
+use salty_save_editor::atlas::{AtlasLayout, ItemAtlas};
+use salty_save_editor::config::SaveEditorConfig;
+use salty_save_editor::items::ItemBackend;
+use salty_save_editor::items::sas1::Sas1Items;
+use salty_save_editor::items::sas2::Sas2Items;
+use salty_save_editor::tabs::EquipmentSubTab;
+use salty_save_editor::tabs::equipment::{self, EquipmentUi};
 use std::collections::HashSet;
 
 struct World<'a> {

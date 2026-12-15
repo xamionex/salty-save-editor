@@ -1,6 +1,7 @@
 use crate::atlas::{AtlasLayout, ItemAtlas, MonsterTextureCache};
 use crate::catalog::{
-    load_loot_catalog, load_monster_catalog, load_skilltree_catalog, load_skilltree_texture,
+    load_loot_catalog, load_monster_catalog, load_skilltree_background_cells,
+    load_skilltree_catalog, load_skilltree_logos_texture, load_skilltree_texture,
 };
 use crate::config::{
     SaveEditorConfig, default_category_font_size, default_drag_sensitivity, default_grid_font_size,
@@ -46,6 +47,7 @@ pub struct SaveEditor {
     pub bestiary_ui: crate::tabs::bestiary::BestiaryUi,
     pub skilltree_catalog: Option<SkillTreeCatalog>,
     pub skilltree_catalog_error: Option<String>,
+    pub skilltree_logos_cells: Vec<Option<crate::skills::BackgroundCell>>,
 
     // Globally loaded item icon atlas (items.xnb), loaded lazily when the equipment tab is first opened.
     pub item_atlas: Option<ItemAtlas>,
@@ -61,6 +63,8 @@ pub struct SaveEditor {
     // Skill tree rendering
     pub skilltree_texture: Option<TextureHandle>,
     pub skilltree_texture_error: Option<String>,
+    pub skilltree_logos_texture: Option<TextureHandle>,
+    pub skilltree_logos_texture_error: Option<String>,
     pub skilltree_ui: crate::tabs::skilltree::TreeUi,
 
     // Whether the skill stats need to be recomputed from the tree
@@ -210,6 +214,7 @@ impl SaveEditor {
             bestiary_ui: crate::tabs::bestiary::BestiaryUi::default(),
             skilltree_catalog: None,
             skilltree_catalog_error: None,
+            skilltree_logos_cells: Vec::new(),
 
             item_atlas: None,
 
@@ -219,6 +224,8 @@ impl SaveEditor {
 
             skilltree_texture: None,
             skilltree_texture_error: None,
+            skilltree_logos_texture: None,
+            skilltree_logos_texture_error: None,
             skilltree_ui: crate::tabs::skilltree::TreeUi::default(),
 
             stats_dirty: true,
@@ -336,6 +343,7 @@ impl SaveEditor {
                 self.skilltree_catalog_error = Some(e);
             }
         }
+        self.skilltree_logos_cells = load_skilltree_background_cells(game_path);
     }
 
     /// Pick either game folder. The game is detected from the folder layout.
@@ -370,6 +378,7 @@ impl SaveEditor {
         // Drop the old atlas and texture so they get re-loaded lazily on the next frame that needs them.
         self.item_atlas = None;
         self.skilltree_texture = None;
+        self.skilltree_logos_texture = None;
         self.skilltree_ui.centered = false;
         self.player_preview = None;
         self.player_preview_error = None;
@@ -1131,6 +1140,17 @@ impl eframe::App for SaveEditor {
                 }
             }
         }
+        if self.active_game != Some(Game::Sas1)
+            && self.skilltree_logos_texture.is_none()
+            && self.skilltree_catalog.is_some()
+        {
+            if let Some(game_path) = &self.config.game_path {
+                match load_skilltree_logos_texture(game_path, ui.ctx()) {
+                    Ok(tex) => self.skilltree_logos_texture = Some(tex),
+                    Err(e) => self.skilltree_logos_texture_error = Some(e),
+                }
+            }
+        }
 
         // One atlas serves whichever game is open. The icon layout differs per game, so a leftover atlas of the other game is dropped.
         let (atlas_root, atlas_layout) = match self.active_game {
@@ -1304,6 +1324,8 @@ impl eframe::App for SaveEditor {
                             catalog_error: self.skilltree_catalog_error.as_deref(),
                             texture: self.skilltree_texture.as_ref(),
                             texture_error: self.skilltree_texture_error.as_deref(),
+                            logos_texture: self.skilltree_logos_texture.as_ref(),
+                            logos_cells: &self.skilltree_logos_cells,
                             loot: self.catalog.as_ref(),
                             atlas: self.item_atlas.as_ref(),
                         };

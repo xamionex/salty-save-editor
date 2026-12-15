@@ -2,9 +2,9 @@
 mod common;
 use common::*;
 use sas_parser::sas1::{EquippedLoot, SaveData as Sas1Save};
-use sas_save_editor::items::sas1::Sas1Items;
-use sas_save_editor::items::sas2::Sas2Items;
-use sas_save_editor::items::{ItemBackend, ItemParams, Target};
+use salty_save_editor::items::sas1::Sas1Items;
+use salty_save_editor::items::sas2::Sas2Items;
+use salty_save_editor::items::{ItemBackend, ItemParams, Target};
 
 #[test]
 fn sas2_entries_keep_the_original_labels_and_badges() {

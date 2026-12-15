@@ -109,11 +109,14 @@ pub struct Sas1State {
     pub loot: Option<LootCatalog>,
     pub monsters: Option<MonsterCatalog>,
     pub skilltree: Option<SkillTreeCatalog>,
+    pub skilltree_ext: sas_parser::sas1::SkillTreeExtFile,
+    pub skilltree_ext_error: Option<String>,
     pub sheets: Option<TextureSheetCatalog>,
     pub renderer: Option<SpriteRenderer>,
     /// Loot name to (category, position) so inventory stacks resolve without scanning the catalog.
     pub loot_names: HashMap<String, (usize, usize)>,
     pub interface_texture: Option<TextureHandle>,
+    pub logosegs_texture: Option<TextureHandle>,
     pub monster_textures: HashMap<String, TextureHandle>,
     /// Monsters whose sprite could not be built, so the bestiary does not retry them every frame.
     pub monster_texture_failed: HashSet<String>,
@@ -137,10 +140,13 @@ impl Default for Sas1State {
             loot: None,
             monsters: None,
             skilltree: None,
+            skilltree_ext: sas_parser::sas1::SkillTreeExtFile::default(),
+            skilltree_ext_error: None,
             sheets: None,
             renderer: None,
             loot_names: HashMap::new(),
             interface_texture: None,
+            logosegs_texture: None,
             monster_textures: HashMap::new(),
             monster_texture_failed: HashSet::new(),
             creed_icons: HashMap::new(),
@@ -170,11 +176,26 @@ impl Sas1State {
             .join("data")
             .join(variant)
             .join("monsters.zox");
-        let skill_path = root
+        let game_skill_path = root
             .join("skilltree")
             .join("data")
             .join(variant)
             .join("skilltree.zsx");
+        let override_root = root
+            .join("BepInEx")
+            .join("config")
+            .join("amione.SaS1Resalter");
+        let override_skill_path = override_root
+            .join("skilltree")
+            .join("data")
+            .join(variant)
+            .join("skilltree.zsx");
+        let using_override = override_skill_path.exists();
+        let skill_path = if using_override {
+            override_skill_path.clone()
+        } else {
+            game_skill_path.clone()
+        };
 
         let loot =
             LootCatalog::load(&loot_path).map_err(|e| format!("{}: {e}", loot_path.display()))?;
@@ -184,11 +205,32 @@ impl Sas1State {
             MonsterCatalog::load(&monster_path)
                 .map_err(|e| format!("{}: {e}", monster_path.display()))?,
         );
-        self.skilltree = SkillTreeCatalog::load(&skill_path, enhanced).ok();
+        self.skilltree = SkillTreeCatalog::load(&skill_path).ok();
+        if self.skilltree.is_none() && using_override {
+            self.skilltree = SkillTreeCatalog::load(&game_skill_path).ok();
+        }
+        self.skilltree_ext = sas_parser::sas1::SkillTreeExtFile::default();
+        self.skilltree_ext_error = None;
+        let ext_path = override_root.join("skilltree_ext.json");
+        match std::fs::read(&ext_path) {
+            Ok(data) => match sas_parser::sas1::SkillTreeExtFile::parse(&data) {
+                Ok(ext) => self.skilltree_ext = ext,
+                Err(error) => {
+                    self.skilltree_ext_error =
+                        Some(format!("skilltree_ext.json could not be read: {error}"));
+                }
+            },
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                self.skilltree_ext_error =
+                    Some(format!("skilltree_ext.json could not be read: {error}"));
+            }
+            Err(_) => {}
+        }
         let sheets = sprite::load_sheets(root)?;
         self.sheets = Some(sheets.clone());
         self.renderer = Some(SpriteRenderer::new(root, sheets));
         self.interface_texture = None;
+        self.logosegs_texture = None;
         self.monster_textures.clear();
         self.monster_texture_failed.clear();
         self.creed_icons.clear();
@@ -202,24 +244,41 @@ impl Sas1State {
     }
 
     pub fn ensure_interface(&mut self, ctx: &egui::Context) {
-        if self.interface_texture.is_some() {
+        if self.interface_texture.is_some() && self.logosegs_texture.is_some() {
             return;
         }
         let Some(root) = &self.root else {
             return;
         };
-        let path = root.join("Content").join("gfx").join("interface.xnb");
-        if let Ok(image) =
-            sas_parser::xnb_loader::load_texture_from_path(&path.display().to_string())
-        {
-            let width = image.width();
-            let height = image.height();
-            let color = ColorImage::from_rgba_unmultiplied(
-                [width as usize, height as usize],
-                &image.into_vec(),
-            );
-            self.interface_texture =
-                Some(ctx.load_texture("sas1_interface", color, TextureOptions::LINEAR));
+        if self.interface_texture.is_none() {
+            let path = root.join("Content").join("gfx").join("interface.xnb");
+            if let Ok(image) =
+                sas_parser::xnb_loader::load_texture_from_path(&path.display().to_string())
+            {
+                let width = image.width();
+                let height = image.height();
+                let color = ColorImage::from_rgba_unmultiplied(
+                    [width as usize, height as usize],
+                    &image.into_vec(),
+                );
+                self.interface_texture =
+                    Some(ctx.load_texture("sas1_interface", color, TextureOptions::LINEAR));
+            }
+        }
+        if self.logosegs_texture.is_none() {
+            let path = root.join("Content").join("gfx").join("logosegs.xnb");
+            if let Ok(image) =
+                sas_parser::xnb_loader::load_texture_from_path(&path.display().to_string())
+            {
+                let width = image.width();
+                let height = image.height();
+                let color = ColorImage::from_rgba_unmultiplied(
+                    [width as usize, height as usize],
+                    &image.into_vec(),
+                );
+                self.logosegs_texture =
+                    Some(ctx.load_texture("sas1_logosegs", color, TextureOptions::LINEAR));
+            }
         }
     }
 

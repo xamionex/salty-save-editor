@@ -1,10 +1,12 @@
 //! Salt and Sanctuary skill tree behind the shared tree interface.
-use super::{Currency, NodeGeom, NodeText, Terms, TreeBackend, TreeStatus};
+use super::{
+    BackgroundCell, BackgroundImage, Currency, NodeGeom, NodeText, Terms, TreeBackend, TreeStatus,
+};
 use crate::atlas::ItemAtlas;
 use crate::items::Icon;
 use crate::sas1_ui::Sas1State;
 use eframe::egui::{self, Rect, Vec2, pos2};
-use sas_parser::sas1::{Item, SaveData};
+use sas_parser::sas1::{Item, SaveData, effective_max_level};
 
 const BLACK_PEARL: &str = "black_pearl";
 const GRAY_PEARL: &str = "gray_pearl";
@@ -79,12 +81,13 @@ impl TreeBackend for Sas1Tree<'_> {
         let size = texture.size_vec2();
         tree.nodes
             .iter()
+            .filter(|node| node.img >= 0 && node.id < 500)
             .map(|node| NodeGeom {
                 id: node.id,
                 x: node.loc_x,
                 y: node.loc_y,
                 parents: node.parents,
-                max_unlock: node.max_unlock(),
+                max_unlock: effective_max_level(node, &self.state.skilltree_ext),
                 cost: node.cost,
                 uv: skill_uv(node.img, size),
             })
@@ -230,6 +233,65 @@ impl TreeBackend for Sas1Tree<'_> {
         *entry = node.map(|id| id as i32).unwrap_or(-1);
         // The stats tab keeps a chosen starting class that may no longer match.
         self.state.selected_starting_class = None;
+    }
+
+    fn background_texture(&self) -> Option<egui::TextureHandle> {
+        self.state.logosegs_texture.clone()
+    }
+
+    fn background_cells(&self) -> Vec<Option<BackgroundCell>> {
+        self.state
+            .sheets
+            .as_ref()
+            .and_then(|catalog| catalog.get("logosegs"))
+            .map(|sheet| {
+                sheet
+                    .cells
+                    .iter()
+                    .map(|cell| {
+                        cell.as_ref().map(|cell| BackgroundCell {
+                            x: cell.x,
+                            y: cell.y,
+                            width: cell.width,
+                            height: cell.height,
+                            origin_x: cell.origin_x,
+                            origin_y: cell.origin_y,
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    fn background_images(&self) -> Vec<BackgroundImage> {
+        self.state
+            .skilltree
+            .as_ref()
+            .map(|tree| {
+                tree.imgs
+                    .iter()
+                    .map(|image| BackgroundImage {
+                        img: image.img,
+                        x: image.loc_x,
+                        y: image.loc_y,
+                        rotation: image.rotation,
+                        scale_x: image.scale_x,
+                        scale_y: image.scale_y,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    fn warning(&self) -> Option<String> {
+        let tree = self.state.skilltree.as_ref()?;
+        if tree.nodes.len() > 500 {
+            return Some(format!(
+                "This skill tree has {} nodes, but the save format only stores 500 unlock slots.",
+                tree.nodes.len()
+            ));
+        }
+        self.state.skilltree_ext_error.clone()
     }
 
     fn recalc(&mut self) {}

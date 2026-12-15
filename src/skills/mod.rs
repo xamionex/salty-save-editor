@@ -20,6 +20,28 @@ pub struct NodeGeom {
     pub uv: Rect,
 }
 
+/// One placed background image from the skill tree file.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BackgroundImage {
+    pub img: i32,
+    pub x: f32,
+    pub y: f32,
+    pub rotation: f32,
+    pub scale_x: f32,
+    pub scale_y: f32,
+}
+
+/// Texture sheet cell used by a background image. Coordinates are in texture pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BackgroundCell {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+    pub origin_x: f32,
+    pub origin_y: f32,
+}
+
 /// Text for the sidebar of one node.
 pub struct NodeText {
     pub title: String,
@@ -74,6 +96,26 @@ pub trait TreeBackend {
     fn class_unlock(&self, slot: usize) -> i32;
     /// Put `node` in a slot, or empty the slot with `None`.
     fn set_class_unlock(&mut self, slot: usize, node: Option<usize>);
+
+    /// Background sheet texture drawn under the tree, such as logosegs or logos.
+    fn background_texture(&self) -> Option<egui::TextureHandle> {
+        None
+    }
+
+    /// Cells of the background sheet, indexed by BackgroundImage::img.
+    fn background_cells(&self) -> Vec<Option<BackgroundCell>> {
+        Vec::new()
+    }
+
+    /// Placed background images in draw order.
+    fn background_images(&self) -> Vec<BackgroundImage> {
+        Vec::new()
+    }
+
+    /// Non-fatal problem worth showing above the canvas.
+    fn warning(&self) -> Option<String> {
+        None
+    }
 
     /// Recompute the stats that follow from the tree. A no-op for games that do not derive stats from it.
     fn recalc(&mut self);

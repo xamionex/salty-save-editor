@@ -1,5 +1,7 @@
 //! Salt and Sacrifice skill tree behind the shared tree interface.
-use super::{Currency, NodeGeom, NodeText, Terms, TreeBackend, TreeStatus};
+use super::{
+    BackgroundCell, BackgroundImage, Currency, NodeGeom, NodeText, Terms, TreeBackend, TreeStatus,
+};
 use crate::atlas::ItemAtlas;
 use crate::items::Icon;
 use eframe::egui::{self, Rect, pos2};
@@ -13,6 +15,8 @@ pub struct Sas2Tree<'a> {
     pub catalog_error: Option<&'a str>,
     pub texture: Option<&'a egui::TextureHandle>,
     pub texture_error: Option<&'a str>,
+    pub logos_texture: Option<&'a egui::TextureHandle>,
+    pub logos_cells: &'a [Option<BackgroundCell>],
     pub loot: Option<&'a LootCatalog>,
     pub atlas: Option<&'a ItemAtlas>,
 }
@@ -54,14 +58,17 @@ impl TreeBackend for Sas2Tree<'_> {
         };
         let tex_size = texture.size_vec2();
         let tile_size = 128.0;
-        let tiles_per_row = (tex_size.x / tile_size) as i32;
         catalog
             .nodes
             .iter()
+            .filter(|node| !node.is_disabled() && node.id < 500)
             .map(|node| {
-                let icon_idx = SKILL_IMG.get(node.node_type as usize).copied().unwrap_or(0);
-                let tile_x = (icon_idx / tiles_per_row) as f32 * tile_size;
-                let tile_y = (icon_idx % tiles_per_row) as f32 * tile_size;
+                let icon_idx = SKILL_IMG
+                    .get(node.node_type.max(0) as usize)
+                    .copied()
+                    .unwrap_or(node.node_type.max(0));
+                let tile_x = (icon_idx / 16) as f32 * tile_size;
+                let tile_y = (icon_idx % 16) as f32 * tile_size;
                 let uv = Rect::from_min_max(
                     pos2(tile_x / tex_size.x, tile_y / tex_size.y),
                     pos2(
@@ -85,8 +92,8 @@ impl TreeBackend for Sas2Tree<'_> {
     fn describe(&self, id: usize) -> Option<NodeText> {
         let node = self.catalog?.nodes.get(id)?;
         Some(NodeText {
-            title: node.titles[0].clone(),
-            description: node.descriptions[0].clone(),
+            title: node.titles.first().cloned().unwrap_or_default(),
+            description: node.descriptions.first().cloned().unwrap_or_default(),
             type_line: node
                 .stat_name()
                 .unwrap_or("Weapon/Glyph unlock")
@@ -106,7 +113,7 @@ impl TreeBackend for Sas2Tree<'_> {
             .iter()
             .filter(|&&parent| parent >= 0)
             .filter_map(|&parent| catalog.nodes.get(parent as usize))
-            .map(|parent| parent.titles[0].clone())
+            .map(|parent| parent.titles.first().cloned().unwrap_or_default())
             .collect()
     }
 
@@ -183,6 +190,44 @@ impl TreeBackend for Sas2Tree<'_> {
         if node.is_some() && slot < 2 {
             self.recalc();
         }
+    }
+
+    fn background_texture(&self) -> Option<egui::TextureHandle> {
+        self.logos_texture.cloned()
+    }
+
+    fn background_cells(&self) -> Vec<Option<BackgroundCell>> {
+        self.logos_cells.to_vec()
+    }
+
+    fn background_images(&self) -> Vec<BackgroundImage> {
+        self.catalog
+            .map(|catalog| {
+                catalog
+                    .imgs
+                    .iter()
+                    .map(|image| BackgroundImage {
+                        img: image.img,
+                        x: image.loc_x,
+                        y: image.loc_y,
+                        rotation: image.rotation,
+                        scale_x: image.scale_x,
+                        scale_y: image.scale_y,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    fn warning(&self) -> Option<String> {
+        let catalog = self.catalog?;
+        if catalog.nodes.len() > 500 {
+            return Some(format!(
+                "This skill tree has {} nodes, but the save format only stores 500 unlock slots.",
+                catalog.nodes.len()
+            ));
+        }
+        None
     }
 
     fn recalc(&mut self) {

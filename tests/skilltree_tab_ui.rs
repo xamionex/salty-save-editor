@@ -4,12 +4,12 @@ use common::harness::Screen;
 use common::*;
 use eframe::egui;
 use egui::{Modifiers, PointerButton, Pos2};
-use sas_save_editor::config::SaveEditorConfig;
-use sas_save_editor::sas1_ui::Sas1State;
-use sas_save_editor::skills::sas1::Sas1Tree;
-use sas_save_editor::skills::sas2::Sas2Tree;
-use sas_save_editor::skills::{Currency, TreeBackend};
-use sas_save_editor::tabs::skilltree::{self, TreeUi};
+use salty_save_editor::config::SaveEditorConfig;
+use salty_save_editor::sas1_ui::Sas1State;
+use salty_save_editor::skills::sas1::Sas1Tree;
+use salty_save_editor::skills::sas2::Sas2Tree;
+use salty_save_editor::skills::{Currency, TreeBackend};
+use salty_save_editor::tabs::skilltree::{self, TreeUi};
 
 struct World<'a> {
     state: TreeUi,
@@ -55,6 +55,8 @@ fn with_sas2(body: impl FnOnce(&mut Screen, &mut World)) {
         catalog_error: None,
         texture: Some(&texture),
         texture_error: None,
+        logos_texture: None,
+        logos_cells: &[],
         loot: Some(&loot),
         atlas: None,
     };
@@ -126,6 +128,8 @@ fn both_games_draw_while_the_tree_is_missing() {
             catalog_error: Some("no file"),
             texture: None,
             texture_error: None,
+            logos_texture: None,
+            logos_cells: &[],
             loot: None,
             atlas: None,
         };

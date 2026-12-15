@@ -5,9 +5,9 @@ use common::*;
 use eframe::egui;
 use sas_parser::Edition;
 use sas_parser::sas1::{SaveData as Sas1Save, SkillNode, SkillTreeCatalog};
-use sas_save_editor::app::SaveEditor;
-use sas_save_editor::config::SaveEditorConfig;
-use sas_save_editor::tabs::stats;
+use salty_save_editor::app::SaveEditor;
+use salty_save_editor::config::SaveEditorConfig;
+use salty_save_editor::tabs::stats;
 
 fn run(ui: &mut egui::Ui, world: &mut (Sas1Save, SaveEditorConfig, Option<SkillTreeCatalog>)) {
     let (save, config, skilltree) = world;

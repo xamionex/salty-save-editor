@@ -15,8 +15,10 @@ impl SaveEditor {
         }
 
         for node in &catalog.nodes {
-            let unlocked = save.stats.tree_unlocks[node.id] > 0
-                || save.stats.class_unlocks.contains(&(node.id as i32));
+            let Some(&level) = save.stats.tree_unlocks.get(node.id) else {
+                continue;
+            };
+            let unlocked = level > 0 || save.stats.class_unlocks.contains(&(node.id as i32));
             if !unlocked {
                 continue;
             }
@@ -30,11 +32,7 @@ impl SaveEditor {
                         save.stats.stats[stat_idx] += node.value;
                     } else {
                         // Multi-level node: add the number of times it's been unlocked
-                        let add = if save.stats.tree_unlocks[node.id] > 0 {
-                            save.stats.tree_unlocks[node.id]
-                        } else {
-                            1
-                        };
+                        let add = if level > 0 { level } else { 1 };
                         save.stats.stats[stat_idx] += add;
                     }
                 }
@@ -403,12 +401,12 @@ pub mod sas1 {
         }
     }
 
-    /// The six SaS1 attributes, matching `PlayerStats.UpdateStats()`.
+    /// The six vanilla attributes plus the extended Vitality and Luck stats.
     /// The save stores skill tree unlocks, not the attribute values, so these are read-only.
     pub fn attributes(
         save: &sas1_game::SaveData,
         catalog: &sas1_game::SkillTreeCatalog,
-    ) -> [(&'static str, i32); 6] {
+    ) -> [(&'static str, i32); 8] {
         attributes_from_unlocks(&save.stats.tree_unlocks, &save.stats.class_unlocks, catalog)
     }
 
@@ -416,8 +414,49 @@ pub mod sas1 {
         tree_unlocks: &[i32],
         class_unlocks: &[i32],
         catalog: &sas1_game::SkillTreeCatalog,
-    ) -> [(&'static str, i32); 6] {
-        let mut stats = [5; 6];
+    ) -> [(&'static str, i32); 8] {
+        let (stats, _) = derived_from_unlocks(tree_unlocks, class_unlocks, catalog);
+        [
+            ("Strength", stats[0]),
+            ("Endurance", stats[1]),
+            ("Dexterity", stats[2]),
+            ("Will", stats[3]),
+            ("Magic", stats[4]),
+            ("Wisdom", stats[5]),
+            ("Vitality", stats[6]),
+            ("Luck", stats[7]),
+        ]
+    }
+
+    /// Creed item counts granted by the extended Creed 1-4 node types.
+    pub fn creed_items(
+        save: &sas1_game::SaveData,
+        catalog: &sas1_game::SkillTreeCatalog,
+    ) -> [(&'static str, i32); 4] {
+        creed_items_from_unlocks(&save.stats.tree_unlocks, &save.stats.class_unlocks, catalog)
+    }
+
+    pub fn creed_items_from_unlocks(
+        tree_unlocks: &[i32],
+        class_unlocks: &[i32],
+        catalog: &sas1_game::SkillTreeCatalog,
+    ) -> [(&'static str, i32); 4] {
+        let (_, creeds) = derived_from_unlocks(tree_unlocks, class_unlocks, catalog);
+        [
+            ("Creed 1", creeds[0]),
+            ("Creed 2", creeds[1]),
+            ("Creed 3", creeds[2]),
+            ("Creed 4", creeds[3]),
+        ]
+    }
+
+    fn derived_from_unlocks(
+        tree_unlocks: &[i32],
+        class_unlocks: &[i32],
+        catalog: &sas1_game::SkillTreeCatalog,
+    ) -> ([i32; 8], [i32; 4]) {
+        let mut stats = [5; 8];
+        let mut creeds = [0; 4];
         for node in &catalog.nodes {
             let unlocked = tree_unlocks.get(node.id).copied().unwrap_or(0) > 0
                 || class_unlocks.first() == Some(&(node.id as i32))
@@ -443,17 +482,13 @@ pub mod sas1 {
                 11..=15 => stats[2] += node.value,
                 16 | 28 => stats[1] += node.value,
                 25 => stats[5] += node.value,
+                29..=32 => creeds[(node.node_type - 29) as usize] += node.value,
+                33 => stats[6] += repeat,
+                34 => stats[7] += repeat,
                 _ => {}
             }
         }
-        [
-            ("Strength", stats[0]),
-            ("Endurance", stats[1]),
-            ("Dexterity", stats[2]),
-            ("Will", stats[3]),
-            ("Magic", stats[4]),
-            ("Wisdom", stats[5]),
-        ]
+        (stats, creeds)
     }
 
     pub fn stats(
@@ -627,6 +662,19 @@ pub mod sas1 {
                             ui.end_row();
                         }
                     });
+                ui.add_space(8.0);
+                ui.heading("Creed item contributions (from skill tree)");
+                egui::Grid::new("sas1_stats_creeds")
+                    .num_columns(2)
+                    .spacing([16.0, 4.0])
+                    .striped(true)
+                    .show(ui, |ui| {
+                        for (name, value) in creed_items(save, catalog) {
+                            ui.label(format!("{}:", name));
+                            ui.label(value.to_string());
+                            ui.end_row();
+                        }
+                    });
             }
             None => {
                 ui.label(
@@ -713,6 +761,36 @@ pub mod sas1 {
             assert_eq!(challenge_value(&flags, 1), None);
             assert!(!flags.iter().any(|flag| flag.starts_with("ch@n_1_")));
             assert!(flags.contains(&"ch@n_2_0".to_string()));
+        }
+
+        #[test]
+        fn extended_stats_and_creed_nodes_are_derived() {
+            let mut tree_unlocks = vec![0; 500];
+            tree_unlocks[0] = 3;
+            tree_unlocks[1] = 2;
+            tree_unlocks[2] = 1;
+            tree_unlocks[3] = 1;
+            tree_unlocks[4] = 1;
+            let catalog = SkillTreeCatalog {
+                nodes: vec![
+                    node(0, 33, 1), // Vitality, repeatable
+                    node(1, 34, 1), // Luck, repeatable
+                    node(2, 29, 1), // Creed 1 item
+                    node(3, 30, 2), // Creed 2 item, value 2
+                    node(4, 31, 1), // Creed 3 item, disabled node
+                ],
+                imgs: Vec::new(),
+            };
+            let mut catalog = catalog;
+            catalog.nodes[4].img = -1;
+            let attributes = attributes_from_unlocks(&tree_unlocks, &[], &catalog);
+            assert_eq!(attributes[6], ("Vitality", 8));
+            assert_eq!(attributes[7], ("Luck", 7));
+            let creeds = creed_items_from_unlocks(&tree_unlocks, &[], &catalog);
+            assert_eq!(creeds[0], ("Creed 1", 1));
+            assert_eq!(creeds[1], ("Creed 2", 2));
+            assert_eq!(creeds[2], ("Creed 3", 0));
+            assert_eq!(creeds[3], ("Creed 4", 0));
         }
 
         #[test]

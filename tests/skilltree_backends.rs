@@ -2,10 +2,10 @@
 mod common;
 use common::harness::Screen;
 use common::*;
-use sas_save_editor::sas1_ui::Sas1State;
-use sas_save_editor::skills::sas1::Sas1Tree;
-use sas_save_editor::skills::sas2::Sas2Tree;
-use sas_save_editor::skills::{Currency, TreeBackend, TreeStatus};
+use salty_save_editor::sas1_ui::Sas1State;
+use salty_save_editor::skills::sas1::Sas1Tree;
+use salty_save_editor::skills::sas2::Sas2Tree;
+use salty_save_editor::skills::{Currency, TreeBackend, TreeStatus};
 
 fn sas1_state() -> Sas1State {
     let mut state = Sas1State::default();
@@ -27,6 +27,8 @@ fn sas2_status_reports_what_is_missing() {
         catalog_error: Some("no file"),
         texture: Some(&texture),
         texture_error: None,
+        logos_texture: None,
+        logos_cells: &[],
         loot: None,
         atlas: None,
     };
@@ -45,6 +47,8 @@ fn sas2_status_reports_what_is_missing() {
         catalog_error: None,
         texture: None,
         texture_error: Some("bad texture"),
+        logos_texture: None,
+        logos_cells: &[],
         loot: None,
         atlas: None,
     };
@@ -70,6 +74,8 @@ fn sas2_budget_currency_and_levels() {
         catalog_error: None,
         texture: Some(&texture),
         texture_error: None,
+        logos_texture: None,
+        logos_cells: &[],
         loot: Some(&loot),
         atlas: None,
     };
@@ -109,6 +115,8 @@ fn sas2_class_slots_set_and_clear() {
         catalog_error: None,
         texture: Some(&texture),
         texture_error: None,
+        logos_texture: None,
+        logos_cells: &[],
         loot: None,
         atlas: None,
     };
