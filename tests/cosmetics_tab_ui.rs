@@ -237,6 +237,7 @@ fn both_real_backends_draw_their_fallback_without_game_files() {
             game_path: None,
             monsters: None,
             loot: None,
+            charclasses: None,
             hazeburnt_override: &mut hazeburnt,
         };
         let mut world = World {

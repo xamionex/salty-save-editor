@@ -64,6 +64,15 @@ fn plain_choices(names: impl Iterator<Item = &'static str>) -> Vec<Choice> {
         .collect()
 }
 
+fn class_display_name(class: &sas1_game::charclass::CharacterClassDef) -> String {
+    class
+        .titles
+        .iter()
+        .find(|title| !title.is_empty())
+        .cloned()
+        .unwrap_or_else(|| "Custom".to_string())
+}
+
 /// Which skill tree node types raise which of the six starting stats (strength, endurance, dexterity, will, magic, wisdom).
 fn class_node_stat_index(node_type: i32) -> Option<usize> {
     match node_type {
@@ -147,14 +156,17 @@ impl Sas1Looks<'_> {
         })
     }
 
-    fn starting_stats(&self, class: &sas1_game::StartingClass) -> Option<[i32; 6]> {
+    fn starting_stats(
+        &self,
+        class: &sas1_game::charclass::CharacterClassDef,
+    ) -> Option<[i32; 6]> {
         let tree = self.state.skilltree.as_ref()?;
         let mut stats = [5; 6];
-        for id in class.starting_skills {
-            if id < 0 {
+        for id in &class.starting_skills {
+            if *id < 0 {
                 continue;
             }
-            if let Some(node) = tree.nodes.get(id as usize) {
+            if let Some(node) = tree.nodes.get(*id as usize) {
                 if let Some(index) = class_node_stat_index(node.node_type) {
                     stats[index] += node.value;
                 }
@@ -165,13 +177,15 @@ impl Sas1Looks<'_> {
 
     /// The class picker. SaS1 does not store a class, it infers one from the two class skill unlocks, so picking one rewrites those.
     fn class_spec(&self) -> SlotSpec {
-        let inferred = sas1_game::class_for_unlocks(&self.save.stats.class_unlocks);
+        let classes = sas1_game::charclass::effective_classes(&self.state.charclasses);
+        let inferred =
+            sas1_game::charclass::class_for_unlocks_in(&self.save.stats.class_unlocks, &classes);
         let selected_index = inferred
             .map(|(index, _)| index)
             .or(self.state.selected_starting_class);
-        let class = selected_index.and_then(|index| sas1_game::STARTING_CLASSES.get(index));
+        let class = selected_index.and_then(|index| classes.get(index));
         let current = match (selected_index, class) {
-            (Some(index), Some(class)) => format!("{} ({})", class.name, index),
+            (Some(index), Some(class)) => format!("{} ({})", class_display_name(class), index),
             _ if self.save.stats.class_unlocks.iter().any(|id| *id >= 0) => "Custom".to_string(),
             _ => "None (Chef or Pauper)".to_string(),
         };
@@ -197,14 +211,12 @@ impl Sas1Looks<'_> {
                         }
                     }
                 };
-                push(class.helm);
-                push(class.armor);
-                push(class.gloves);
-                push(class.boots);
-                for row in &class.loadout {
-                    for entry in row {
-                        push(entry);
-                    }
+                push(&class.helm);
+                push(&class.armor);
+                push(&class.gloves);
+                push(&class.boots);
+                for entry in class.loadout.iter().flatten() {
+                    push(entry);
                 }
                 for entry in class
                     .consumables
@@ -276,7 +288,15 @@ impl Sas1Looks<'_> {
             current,
             selected: selected_index.map(|index| index as i32),
             raw: selected_index.map(|index| index as i32).unwrap_or(-1),
-            choices: plain_choices(sas1_game::STARTING_CLASSES.iter().map(|class| class.name)),
+            choices: classes
+                .iter()
+                .enumerate()
+                .map(|(index, class)| Choice {
+                    value: index as i32,
+                    name: class_display_name(class),
+                    swatch: None,
+                })
+                .collect(),
             notes,
         }
     }
@@ -355,20 +375,25 @@ impl CosmeticsBackend for Sas1Looks<'_> {
             SLOT_BEARD_COLOR => c.beard_color = value,
             SLOT_EYE_COLOR => c.eye_color = value,
             SLOT_CLASS => {
+                let classes = sas1_game::charclass::effective_classes(&self.state.charclasses);
                 let Some(class) = usize::try_from(value)
                     .ok()
-                    .and_then(|index| sas1_game::STARTING_CLASSES.get(index))
+                    .and_then(|index| classes.get(index))
                 else {
                     return;
                 };
-                for (slot, skill) in self
+                for (slot_index, slot) in self
                     .save
                     .stats
                     .class_unlocks
                     .iter_mut()
-                    .zip(class.starting_skills)
+                    .enumerate()
                 {
-                    *slot = skill;
+                    *slot = class
+                        .starting_skills
+                        .get(slot_index)
+                        .copied()
+                        .unwrap_or(-1);
                 }
                 self.state.selected_starting_class = Some(value as usize);
             }
@@ -427,9 +452,12 @@ impl CosmeticsBackend for Sas1Looks<'_> {
         let hair_color = cosmetics::hair_color(c.hair_color)
             .map(|color| color.name)
             .unwrap_or(unknown);
-        let class_name = sas1_game::class_for_unlocks(&self.save.stats.class_unlocks)
-            .map(|(_, class)| class.name)
-            .unwrap_or("None");
+        let class_name = {
+            let classes = sas1_game::charclass::effective_classes(&self.state.charclasses);
+            sas1_game::charclass::class_for_unlocks_in(&self.save.stats.class_unlocks, &classes)
+                .map(|(_, class)| class_display_name(class))
+                .unwrap_or_else(|| "None".to_string())
+        };
         let line = |text: String| PreviewLine {
             text,
             bold: false,

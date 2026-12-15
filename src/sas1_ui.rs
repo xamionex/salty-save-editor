@@ -111,6 +111,7 @@ pub struct Sas1State {
     pub skilltree: Option<SkillTreeCatalog>,
     pub skilltree_ext: sas_parser::sas1::SkillTreeExtFile,
     pub skilltree_ext_error: Option<String>,
+    pub charclasses: sas_parser::sas1::charclass::CharacterClassesFile,
     pub sheets: Option<TextureSheetCatalog>,
     pub renderer: Option<SpriteRenderer>,
     /// Loot name to (category, position) so inventory stacks resolve without scanning the catalog.
@@ -142,6 +143,7 @@ impl Default for Sas1State {
             skilltree: None,
             skilltree_ext: sas_parser::sas1::SkillTreeExtFile::default(),
             skilltree_ext_error: None,
+            charclasses: sas_parser::sas1::charclass::CharacterClassesFile::default(),
             sheets: None,
             renderer: None,
             loot_names: HashMap::new(),
@@ -211,6 +213,17 @@ impl Sas1State {
         }
         self.skilltree_ext = sas_parser::sas1::SkillTreeExtFile::default();
         self.skilltree_ext_error = None;
+        self.charclasses = sas_parser::sas1::charclass::CharacterClassesFile::default();
+        let charclass_path = override_root.join(sas_parser::sas1::charclass::CHARCLASS_FILE);
+        if charclass_path.exists() {
+            if let Ok(data) = std::fs::read(&charclass_path) {
+                if let Ok(file) =
+                    sas_parser::sas1::charclass::CharacterClassesFile::parse(&data)
+                {
+                    self.charclasses = file;
+                }
+            }
+        }
         let ext_path = override_root.join("skilltree_ext.json");
         match std::fs::read(&ext_path) {
             Ok(data) => match sas_parser::sas1::SkillTreeExtFile::parse(&data) {

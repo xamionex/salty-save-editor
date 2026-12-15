@@ -7,148 +7,16 @@ use crate::player_preview::{CosmeticSelection, PlayerPreview, PreviewView};
 use eframe::egui;
 use egui::Ui;
 use sas_parser::SaveData;
+use sas_parser::charclass_sas2::{
+    Sas2CharacterClassesFile, Sas2ClassDef, default_class as s2_default_class,
+    effective_classes as s2_effective_classes,
+};
 use sas_parser::cosmetics::{
     AncestryCatalog, BeardCatalog, ColorCatalog, EyeCatalog, HairCatalog, SexCatalog,
 };
 use sas_parser::loot_catalog::LootCatalog;
 use sas_parser::monster_catalog::MonsterCatalog;
 use std::path::Path;
-
-/// Starting loadout, attributes and skill unlocks per class, in cosmetic[8] order.
-/// Names are the game's own (LocStrings 551, 552, 554, 553, 555, 557, 558, 559) and the gear list is ClassCatalog's loot order.
-/// Note: the parser's ClassCatalog has Duelist and Fighter swapped at indices 2/3, so the picker uses this table.
-struct ClassInfo {
-    name: &'static str,
-    gear: &'static [&'static str],
-    /// str, dex, vit, wil, end, arc, conv, res, luck
-    stats: [i32; 9],
-    unlocks: [i32; 3],
-}
-
-const CLASSES: [ClassInfo; 8] = [
-    ClassInfo {
-        name: "Assassin",
-        gear: &[
-            "assassin_helm",
-            "assassin_armor",
-            "assassin_gloves",
-            "assassin_boots",
-            "daggers_hunter",
-            "throwing_dagger",
-            "arrow",
-            "dagger_base",
-        ],
-        stats: [5, 14, 7, 11, 9, 5, 5, 5, 9],
-        unlocks: [0, 18, 31],
-    },
-    ClassInfo {
-        name: "Cleric",
-        gear: &[
-            "cleric_helm",
-            "cleric_armor",
-            "cleric_gloves",
-            "cleric_boots",
-            "mace_simple",
-            "crossbow_simple",
-            "arrow",
-            "dagger_base",
-            "focus_potion",
-        ],
-        stats: [7, 6, 8, 6, 7, 5, 13, 10, 8],
-        unlocks: [17, 308, 48],
-    },
-    ClassInfo {
-        name: "Fighter",
-        gear: &[
-            "heavy_helm",
-            "heavy_armor",
-            "heavy_gloves",
-            "heavy_boots",
-            "vanguard_battleaxe",
-            "throwing_axe",
-            "arrow",
-            "dagger_base",
-        ],
-        stats: [12, 6, 12, 6, 12, 5, 5, 5, 7],
-        unlocks: [12, 2, 215],
-    },
-    ClassInfo {
-        name: "Duelist",
-        gear: &[
-            "fencer_helm",
-            "fencer_armor",
-            "fencer_gloves",
-            "fencer_boots",
-            "rapier_steel",
-            "crossbow_wood",
-            "arrow",
-            "dagger_base",
-        ],
-        stats: [6, 13, 9, 11, 6, 5, 5, 5, 10],
-        unlocks: [0, 21, 33],
-    },
-    ClassInfo {
-        name: "Highblade",
-        gear: &[
-            "swordsman_helm",
-            "swordsman_armor",
-            "swordsman_gloves",
-            "swordsman_boots",
-            "katana_steel",
-            "bow_simple",
-            "arrow",
-            "dagger_base",
-        ],
-        stats: [6, 12, 12, 10, 8, 5, 5, 5, 7],
-        unlocks: [47, 20, 10],
-    },
-    ClassInfo {
-        name: "Paladin",
-        gear: &[
-            "paladin_helm",
-            "paladin_armor",
-            "paladin_gloves",
-            "paladin_boots",
-            "vanguard_paladin",
-            "throwing_axe",
-            "arrow",
-            "dagger_base",
-        ],
-        stats: [10, 5, 9, 6, 10, 5, 10, 10, 5],
-        unlocks: [10, 215, 308],
-    },
-    ClassInfo {
-        name: "Ranger",
-        gear: &[
-            "thief_helm",
-            "thief_armor",
-            "thief_gloves",
-            "thief_boots",
-            "spear_wood",
-            "bow_wood",
-            "arrow",
-            "dagger_base",
-        ],
-        stats: [9, 12, 9, 10, 9, 5, 5, 5, 6],
-        unlocks: [24, 23, 28],
-    },
-    ClassInfo {
-        name: "Sage",
-        gear: &[
-            "sage_helm",
-            "sage_armor",
-            "sage_gloves",
-            "sage_boots",
-            "stave_iron",
-            "channeler_sage",
-            "arrow",
-            "dagger_base",
-            "focus_potion",
-        ],
-        stats: [6, 8, 7, 7, 8, 13, 5, 10, 6],
-        unlocks: [321, 26, 30],
-    },
-];
 
 /// The starting item each crime grants, in cosmetic[9] order (CrimeCatalog).
 struct CrimeInfo {
@@ -240,13 +108,18 @@ fn swatch_color(slot: usize, choice: usize, hazeburnt: bool) -> Option<(u8, u8, 
     }
 }
 
-/// Class and crime names, the same tables the pickers and notes use.
-fn class_name(i: usize) -> Option<&'static str> {
-    CLASSES.get(i).map(|c| c.name)
-}
-
+/// Crime names, the same table the picker and notes use.
 fn crime_name(i: usize) -> Option<&'static str> {
     CRIMES.get(i).map(|c| c.name)
+}
+
+fn class_display_name(class: &Sas2ClassDef) -> String {
+    class
+        .titles
+        .iter()
+        .find(|title| !title.is_empty())
+        .cloned()
+        .unwrap_or_else(|| "Custom".to_string())
 }
 
 /// Which preview view shows a slot's effect best.
@@ -269,6 +142,7 @@ pub struct Sas2Looks<'a> {
     pub game_path: Option<&'a Path>,
     pub monsters: Option<&'a MonsterCatalog>,
     pub loot: Option<&'a LootCatalog>,
+    pub charclasses: Option<&'a Sas2CharacterClassesFile>,
     /// Preview-only body override set by the body picker, never written to the save.
     pub hazeburnt_override: &'a mut Option<bool>,
 }
@@ -455,16 +329,67 @@ impl Sas2Looks<'_> {
             .unwrap_or_else(|| loot_name.replace('_', " "))
     }
 
+    fn effective_classes(&self) -> Vec<Sas2ClassDef> {
+        match self.charclasses {
+            Some(file) => s2_effective_classes(file),
+            None => (0..8).map(s2_default_class).collect(),
+        }
+    }
+
+    fn class_spec(&self, classes: &[Sas2ClassDef]) -> SlotSpec {
+        let value = self.save.cosmetics.get(8).copied().unwrap_or(0);
+        let selected_idx = usize::try_from(value).ok();
+        let current_name = selected_idx
+            .and_then(|index| classes.get(index))
+            .map(class_display_name)
+            .unwrap_or_else(|| value.to_string());
+        let mut spec = SlotSpec {
+            id: 8,
+            label: "Class",
+            style: SlotStyle::Buttons,
+            current: format!("{} ({})", current_name, value),
+            selected: selected_idx.map(|index| index as i32),
+            raw: value,
+            choices: classes
+                .iter()
+                .enumerate()
+                .map(|(index, class)| Choice {
+                    value: index as i32,
+                    name: class_display_name(class),
+                    swatch: None,
+                })
+                .collect(),
+            notes: Vec::new(),
+        };
+        spec.notes.push(Note {
+            text: self.class_note(classes, value),
+            gray: true,
+        });
+        spec
+    }
+
     /// What the selected class is called in game and what it starts you with.
-    fn class_note(&self, value: i32) -> String {
-        let Some(info) = usize::try_from(value).ok().and_then(|i| CLASSES.get(i)) else {
+    fn class_note(&self, classes: &[Sas2ClassDef], value: i32) -> String {
+        let Some(info) = usize::try_from(value).ok().and_then(|i| classes.get(i)) else {
             return "Unknown class index.".to_string();
         };
-        let gear: Vec<String> = info.gear.iter().map(|g| self.loot_title(g)).collect();
-        let [str_, dex, vit, wil, end, arc, conv, res, lck] = info.stats;
+        let gear: Vec<String> = info
+            .loot_names()
+            .iter()
+            .filter(|name| !name.is_empty())
+            .map(|name| self.loot_title(name))
+            .collect();
+        let mut stats = [5; 9];
+        for (slot, value) in stats.iter_mut().zip(info.stats.iter()) {
+            *slot = *value;
+        }
+        let [str_, dex, vit, wil, end, arc, conv, res, lck] = stats;
         format!(
-            "{}.\nStarts you with: {}.\nStarting stats: STR {} DEX {} VIT {} WIL {} END {} ARC {} CONV {} RES {} LCK {}.\nClass skill unlocks: {}.",
-            info.name,
+            "{}.
+Starts you with: {}.
+Starting stats: STR {} DEX {} VIT {} WIL {} END {} ARC {} CONV {} RES {} LCK {}.
+Class skill unlocks: {}.",
+            class_display_name(info),
             gear.join(", "),
             str_,
             dex,
@@ -475,7 +400,7 @@ impl Sas2Looks<'_> {
             conv,
             res,
             lck,
-            info.unlocks.len()
+            info.starting_skills.len()
         )
     }
 
@@ -533,17 +458,8 @@ impl CosmeticsBackend for Sas2Looks<'_> {
         let tiles = |slot| SlotStyle::Tiles {
             tall: slot_view(slot) == PreviewView::Full,
         };
-        let mut class = self.spec(
-            8,
-            "Class",
-            SlotStyle::Buttons,
-            class_name,
-            (0..CLASSES.len()).collect(),
-        );
-        class.notes.push(Note {
-            text: self.class_note(class.raw),
-            gray: true,
-        });
+        let classes = self.effective_classes();
+        let class = self.class_spec(&classes);
         let mut crime = self.spec(
             9,
             "Crime",

@@ -48,6 +48,7 @@ pub struct SaveEditor {
     pub skilltree_catalog: Option<SkillTreeCatalog>,
     pub skilltree_catalog_error: Option<String>,
     pub skilltree_logos_cells: Vec<Option<crate::skills::BackgroundCell>>,
+    pub charclasses_sas2: sas_parser::charclass_sas2::Sas2CharacterClassesFile,
 
     // Globally loaded item icon atlas (items.xnb), loaded lazily when the equipment tab is first opened.
     pub item_atlas: Option<ItemAtlas>,
@@ -215,6 +216,7 @@ impl SaveEditor {
             skilltree_catalog: None,
             skilltree_catalog_error: None,
             skilltree_logos_cells: Vec::new(),
+            charclasses_sas2: sas_parser::charclass_sas2::Sas2CharacterClassesFile::default(),
 
             item_atlas: None,
 
@@ -344,6 +346,21 @@ impl SaveEditor {
             }
         }
         self.skilltree_logos_cells = load_skilltree_background_cells(game_path);
+        self.charclasses_sas2 = sas_parser::charclass_sas2::Sas2CharacterClassesFile::default();
+        let charclass_path = game_path
+            .join("BepInEx")
+            .join("config")
+            .join("amione.SaS2Resalter")
+            .join(sas_parser::charclass_sas2::SAS2_CHARCLASS_FILE);
+        if charclass_path.exists() {
+            if let Ok(data) = fs::read(&charclass_path) {
+                if let Ok(file) =
+                    sas_parser::charclass_sas2::Sas2CharacterClassesFile::parse(&data)
+                {
+                    self.charclasses_sas2 = file;
+                }
+            }
+        }
     }
 
     /// Pick either game folder. The game is detected from the folder layout.
@@ -1351,6 +1368,7 @@ impl eframe::App for SaveEditor {
                             game_path: game_path.as_deref(),
                             monsters: self.monster_catalog.as_ref(),
                             loot: self.catalog.as_ref(),
+                            charclasses: Some(&self.charclasses_sas2),
                             hazeburnt_override: &mut self.cosmetics_preview_hazeburnt,
                         };
                         crate::tabs::cosmetics::show(ui, &self.config, &mut backend);
