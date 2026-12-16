@@ -241,3 +241,124 @@ fn quick_binds_respect_the_currency_limit() {
         assert_eq!(w.backend.count(Currency::Black), cost - 1);
     });
 }
+
+fn click_until_selected(screen: &mut Screen, w: &mut World, target: usize) -> Pos2 {
+    screen.settle(w, &run);
+    for y in (120..700).step_by(8) {
+        for x in (10..620).step_by(8) {
+            let pos = Pos2::new(x as f32, y as f32);
+            screen.click(pos, w, &run);
+            if w.state.selected == Some(target) {
+                return pos;
+            }
+        }
+    }
+    panic!("node {target} was never selected");
+}
+
+#[test]
+fn sas1_hidden_node_ids_stay_aligned_across_tree_ui() {
+    let mut screen = Screen::new();
+    let mut state = Sas1State::default();
+    state.interface_texture = Some(screen.texture("interface", 2048, 2048));
+    let node = |id: usize, node_type: i32, cost: i32, parents: [i32; 2], x: f32, y: f32, img: i32| {
+        sas_parser::sas1::skilltree::SkillNode {
+            id,
+            name: format!("node_{id}"),
+            titles: vec![format!("Node {id}"); 13],
+            descriptions: vec![format!("Node {id} description"); 13],
+            base_descriptions: vec![String::new(); 13],
+            node_type,
+            value: 2,
+            cost,
+            parents,
+            loc_x: x,
+            loc_y: y,
+            img,
+        }
+    };
+    state.skilltree = Some(sas_parser::sas1::skilltree::SkillTreeCatalog {
+        nodes: vec![
+            node(0, 17, 1, [-1, -1], 0.0, 0.0, 0),
+            node(1, 17, 9, [-1, -1], 0.0, 100.0, -1),
+            node(2, 0, 3, [0, -1], 100.0, 0.0, 2),
+        ],
+        imgs: Vec::new(),
+    });
+    let mut save = sas1_save();
+    save.inventory[2] = Some(sas1_item("black_pearl", 7, 5));
+    let mut backend = Sas1Tree {
+        save: &mut save,
+        state: &mut state,
+        atlas: None,
+    };
+    let mut w = World::new(&mut backend);
+    assert_eq!(
+        w.backend.nodes().iter().map(|node| node.id).collect::<Vec<_>>(),
+        vec![0, 2]
+    );
+    let pos = click_until_selected(&mut screen, &mut w, 2);
+    let texts = screen.texts(&mut w, &run).join("\n");
+    assert!(texts.contains("Cost (pearls): 3"), "{texts}");
+    screen.modifiers = Modifiers::SHIFT;
+    screen.click_button(PointerButton::Secondary, pos, &mut w, &run);
+    screen.modifiers = Modifiers::NONE;
+    assert_eq!(w.backend.level(2), 1);
+    assert_eq!(w.backend.count(Currency::Black), 2);
+}
+
+#[test]
+fn sas2_disabled_node_ids_stay_aligned_across_tree_ui() {
+    let mut screen = Screen::new();
+    let texture = screen.texture("tree", 512, 512);
+    let node = |id: usize, node_type: i32, cost: i32, parents: [i32; 2], x: f32, y: f32| {
+        sas_parser::skilltree::SkillNode {
+            id,
+            name: format!("node_{id}"),
+            titles: vec![format!("Node {id}")],
+            descriptions: vec![format!("Node {id} description")],
+            base_descriptions: vec![String::new()],
+            node_type,
+            value: 2,
+            cost,
+            parents,
+            loc_x: x,
+            loc_y: y,
+        }
+    };
+    let tree = sas_parser::skilltree::SkillTreeCatalog {
+        nodes: vec![
+            node(0, 0, 1, [-1, -1], 0.0, 0.0),
+            node(1, -1, 9, [-1, -1], 0.0, 100.0),
+            node(2, 0, 3, [0, -1], 100.0, 0.0),
+        ],
+        imgs: Vec::new(),
+        trailing: Vec::new(),
+    };
+    let loot = sas2_catalog_with_stones();
+    let mut save = sas2_save();
+    let mut backend = Sas2Tree {
+        save: &mut save,
+        catalog: Some(&tree),
+        catalog_error: None,
+        texture: Some(&texture),
+        texture_error: None,
+        logos_texture: None,
+        logos_cells: &[],
+        loot: Some(&loot),
+        atlas: None,
+    };
+    let mut w = World::new(&mut backend);
+    assert_eq!(
+        w.backend.nodes().iter().map(|node| node.id).collect::<Vec<_>>(),
+        vec![0, 2]
+    );
+    let pos = click_until_selected(&mut screen, &mut w, 2);
+    let texts = screen.texts(&mut w, &run).join("\n");
+    assert!(texts.contains("Cost (starstones): 3"), "{texts}");
+    screen.modifiers = Modifiers::SHIFT;
+    screen.click_button(PointerButton::Secondary, pos, &mut w, &run);
+    screen.modifiers = Modifiers::NONE;
+    assert_eq!(w.backend.level(2), 1);
+    assert_eq!(w.backend.count(Currency::Black), 2);
+}

@@ -203,6 +203,8 @@ pub fn show(
         return outcome;
     };
     let nodes = backend.nodes();
+    let node_by_id: HashMap<usize, NodeGeom> =
+        nodes.iter().copied().map(|node| (node.id, node)).collect();
     let terms = backend.terms();
 
     if let Some(warning) = backend.warning() {
@@ -348,7 +350,7 @@ pub fn show(
                 if changed {
                     for &id in &multi {
                         // Clamp per-node to its max unlock.
-                        let max = nodes.get(id).map(|n| n.max_unlock).unwrap_or(0);
+                        let max = node_by_id.get(&id).map(|n| n.max_unlock).unwrap_or(0);
                         backend.set_level(id, val.clamp(0, max));
                     }
                     backend.recalc();
@@ -368,7 +370,7 @@ pub fn show(
             // Hide the single-node details while a multi-selection is active so it doesn't give the false impression that edits apply to one node.
             if multi.len() <= 1 {
                 if let Some(id) = state.selected {
-                    if let (Some(node), Some(text)) = (nodes.get(id), backend.describe(id)) {
+                    if let (Some(node), Some(text)) = (node_by_id.get(&id), backend.describe(id)) {
                         ui.heading(&text.title);
                         ui.add_space(4.0);
                         ui.label(&text.description);
@@ -535,8 +537,11 @@ pub fn show(
             let class_unlocks: Vec<i32> = (0..backend.class_slots())
                 .map(|slot| backend.class_unlock(slot))
                 .collect();
-            let levels: Vec<i32> = nodes.iter().map(|node| backend.level(node.id)).collect();
-            let level_of = |id: usize| levels.get(id).copied().unwrap_or(0);
+            let levels: HashMap<usize, i32> = nodes
+                .iter()
+                .map(|node| (node.id, backend.level(node.id)))
+                .collect();
+            let level_of = |id: usize| levels.get(&id).copied().unwrap_or(0);
 
             // Background image layers render under the node graph.
             if let Some(background_texture) = backend.background_texture() {
@@ -577,7 +582,7 @@ pub fn show(
                     if parent_id < 0 {
                         continue;
                     }
-                    if let Some(parent) = nodes.get(parent_id as usize) {
+                    if let Some(parent) = node_by_id.get(&(parent_id as usize)) {
                         let end = to_screen(parent.x, parent.y);
 
                         let node_unlocked =
@@ -704,7 +709,7 @@ pub fn show(
                 // RMB: quick -1, or quick +1 when shift is held.
                 if node_response.secondary_clicked() {
                     for &tid in &targets {
-                        let Some(tnode) = nodes.get(tid) else {
+                        let Some(tnode) = node_by_id.get(&tid) else {
                             continue;
                         };
                         let tlevel = backend.level(tid);
@@ -737,7 +742,7 @@ pub fn show(
                 // MMB: toggle between 0 and maximum affordable levels
                 else if middle_click {
                     for &tid in &targets {
-                        let Some(tnode) = nodes.get(tid) else {
+                        let Some(tnode) = node_by_id.get(&tid) else {
                             continue;
                         };
                         let tlevel = backend.level(tid);
