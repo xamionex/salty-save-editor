@@ -104,12 +104,15 @@ when building a standalone checkout.
 ## Run
 
     ./target/release/sas1-save-editor [path/to/save]
-    ./target/release/sas2-save-editor [path/to/save]
+    ./target/release/sas2-save-editor --save path/to/save
 
-Pass `--test` to open the first save found in the edition's default save folder:
+CLI options:
 
-    ./target/release/sas1-save-editor --test
-    ./target/release/sas2-save-editor --test
+- `--save <path>` opens the given save at startup. A positional save path is also accepted.
+- `--game-folder <path>` uses that game folder for this run without saving it to the config.
+- `--test` opens the first save found in the edition's default save folder.
+- `--hide-lootdef-logging` and `--hide-monster-logging` silence catalog parse logs.
+- `--help` prints usage.
 
 The test flag checks the platform folders the games use. On Linux, Salt and Sacrifice saves are
 found through the documents folder, because the Proton prefix links it to the home folder.
