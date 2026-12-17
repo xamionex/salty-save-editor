@@ -2,16 +2,17 @@ use directories::BaseDirs;
 use sas_parser::Edition;
 use serde::{Deserialize, Serialize};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SaveEditorConfig {
-    #[serde(default)]
-    pub game_path: Option<PathBuf>,
-
-    /// Salt and Sanctuary game folder. SaS2 uses `game_path`.
+    /// Salt and Sanctuary game folder.
     #[serde(default)]
     pub sas1_game_path: Option<PathBuf>,
+
+    /// Salt and Sacrifice game folder.
+    #[serde(default)]
+    pub sas2_game_path: Option<PathBuf>,
 
     #[serde(default = "default_item_icon_size")]
     pub item_icon_size: f32,
@@ -195,8 +196,8 @@ pub fn default_drag_sensitivity() -> f32 {
 impl Default for SaveEditorConfig {
     fn default() -> Self {
         Self {
-            game_path: None,
             sas1_game_path: None,
+            sas2_game_path: None,
             item_icon_size: default_item_icon_size(),
             grid_font_size: default_grid_font_size(),
             sidebar_font_size: default_sidebar_font_size(),
@@ -242,60 +243,212 @@ impl Default for SaveEditorConfig {
 }
 
 impl SaveEditorConfig {
-    pub fn config_dir(edition: Edition) -> Option<PathBuf> {
-        let name = match edition {
-            Edition::Sas1 => "sas1-save-editor",
-            Edition::Sas2 => "sas2-save-editor",
-        };
-        BaseDirs::new().map(|bases| bases.config_dir().join(name))
+    /// Shared config root for both editions: ~/.config/salty-save-editor.
+    pub fn config_dir() -> Option<PathBuf> {
+        BaseDirs::new().map(|bases| bases.config_dir().join("salty-save-editor"))
     }
 
-    /// Old shared config location (`~/.config/sas2saveeditor`), used only for one-time migration.
-    fn legacy_config_file() -> Option<PathBuf> {
-        BaseDirs::new().map(|bases| {
-            bases
-                .config_dir()
-                .join("sas2saveeditor")
-                .join("config.json")
+    /// Per-game folder inside the shared config root.
+    pub fn game_dir(edition: Edition) -> Option<PathBuf> {
+        Self::config_dir().map(|root| {
+            root.join(match edition {
+                Edition::Sas1 => "sas1",
+                Edition::Sas2 => "sas2",
+            })
         })
     }
 
+    pub fn config_file() -> Option<PathBuf> {
+        Self::config_dir().map(|root| root.join("config.json"))
+    }
+
+    pub fn game_path(&self, game: sas_parser::Game) -> Option<&PathBuf> {
+        match game {
+            sas_parser::Game::Sas1 => self.sas1_game_path.as_ref(),
+            sas_parser::Game::Sas2 => self.sas2_game_path.as_ref(),
+        }
+    }
+
+    pub fn set_game_path(&mut self, game: sas_parser::Game, path: PathBuf) {
+        match game {
+            sas_parser::Game::Sas1 => self.sas1_game_path = Some(path),
+            sas_parser::Game::Sas2 => self.sas2_game_path = Some(path),
+        }
+    }
+
     pub fn load(edition: Edition) -> Self {
-        let config = Self::default();
-        if let Some(dir) = Self::config_dir(edition) {
-            let file = dir.join("config.json");
-            if let Ok(data) = fs::read_to_string(&file) {
-                if let Ok(loaded) = serde_json::from_str::<Self>(&data) {
-                    return loaded;
+        let root = Self::config_dir();
+        let cfg = root
+            .as_deref()
+            .map(Self::load_from_root)
+            .unwrap_or_default();
+        cfg.save(edition);
+        if let Some(root) = root {
+            let _ = fs::create_dir_all(root.join("sas1"));
+            let _ = fs::create_dir_all(root.join("sas2"));
+            Self::cleanup_legacy_configs(&root);
+        }
+        cfg
+    }
+
+    fn load_from_root(root: &Path) -> Self {
+        let config_root = root.parent().unwrap_or_else(|| Path::new("."));
+        let config_path = root.join("config.json");
+        let existing = read_json_object(&config_path);
+        let has_new_keys = existing
+            .as_ref()
+            .map(|obj| obj.contains_key("sas1_game_path") || obj.contains_key("sas2_game_path"))
+            .unwrap_or(false);
+        if has_new_keys {
+            let mut cfg = existing
+                .and_then(|obj| {
+                    serde_json::from_value::<Self>(serde_json::Value::Object(obj)).ok()
+                })
+                .unwrap_or_default();
+            Self::fill_missing_game_paths(&mut cfg, config_root);
+            return cfg;
+        }
+        let mut sources = legacy_config_sources(config_root);
+        if existing.is_some() {
+            sources.push(config_path);
+        }
+        let mut merged = serde_json::Map::new();
+        for path in sources {
+            let Some(mut obj) = read_json_object(&path) else {
+                continue;
+            };
+            if let Some(value) = obj.remove("game_path") {
+                if let Some(path_value) = value.as_str() {
+                    obj.insert(
+                        "sas2_game_path".to_string(),
+                        serde_json::Value::String(path_value.to_string()),
+                    );
                 }
             }
-            // One-time migration from the old single-edition config.
-            if let Some(legacy) = Self::legacy_config_file() {
-                if legacy.exists() {
-                    if let Ok(data) = fs::read_to_string(&legacy) {
-                        if let Ok(loaded) = serde_json::from_str::<Self>(&data) {
-                            loaded.save(edition);
-                            return loaded;
-                        }
+            for (key, value) in obj {
+                merged.insert(key, value);
+            }
+        }
+        let mut cfg =
+            serde_json::from_value::<Self>(serde_json::Value::Object(merged)).unwrap_or_default();
+        Self::fill_missing_game_paths(&mut cfg, config_root);
+        cfg
+    }
+
+    fn fill_missing_game_paths(&mut self, config_root: &Path) {
+        for (dir_name, key) in [
+            ("sas1-save-editor", "sas1"),
+            ("sas2-save-editor", "sas2"),
+        ] {
+            let Some(obj) = read_json_object(&config_root.join(dir_name).join("config.json"))
+            else {
+                continue;
+            };
+            if key == "sas1" && self.sas1_game_path.is_none() {
+                if let Some(path) = obj.get("sas1_game_path").or_else(|| obj.get("game_path")) {
+                    self.sas1_game_path = path.as_str().map(PathBuf::from);
+                }
+            }
+            if key == "sas2" && self.sas2_game_path.is_none() {
+                if let Some(path) = obj.get("sas2_game_path").or_else(|| obj.get("game_path")) {
+                    self.sas2_game_path = path.as_str().map(PathBuf::from);
+                }
+            }
+        }
+        if self.sas1_game_path.is_none() || self.sas2_game_path.is_none() {
+            if let Some(obj) = read_json_object(&config_root.join("sas2saveeditor").join("config.json"))
+            {
+                if self.sas1_game_path.is_none() {
+                    if let Some(path) = obj.get("sas1_game_path") {
+                        self.sas1_game_path = path.as_str().map(PathBuf::from);
+                    }
+                }
+                if self.sas2_game_path.is_none() {
+                    if let Some(path) = obj.get("sas2_game_path").or_else(|| obj.get("game_path")) {
+                        self.sas2_game_path = path.as_str().map(PathBuf::from);
                     }
                 }
             }
         }
-        config.save(edition);
-        config
     }
 
-    pub fn save(&self, edition: Edition) {
-        let Some(config_dir) = Self::config_dir(edition) else {
+    fn cleanup_legacy_configs(root: &Path) {
+        let config_root = root.parent().unwrap_or_else(|| Path::new("."));
+        for dir_name in ["sas2saveeditor", "sas1-save-editor", "sas2-save-editor"] {
+            let dir = config_root.join(dir_name);
+            let _ = fs::remove_file(dir.join("config.json"));
+            let _ = fs::remove_dir(&dir);
+        }
+    }
+
+    pub fn save(&self, _edition: Edition) {
+        let Some(config_path) = Self::config_file() else {
             return;
         };
-        if let Err(e) = fs::create_dir_all(&config_dir) {
-            eprintln!("Failed to create config directory: {}", e);
-            return;
+        if let Some(parent) = config_path.parent() {
+            if let Err(e) = fs::create_dir_all(parent) {
+                eprintln!("Failed to create config directory: {}", e);
+                return;
+            }
         }
-        let config_file = config_dir.join("config.json");
         if let Ok(data) = serde_json::to_string_pretty(self) {
-            let _ = fs::write(config_file, data);
+            let _ = fs::write(config_path, data);
         }
+    }
+}
+
+fn read_json_object(path: &Path) -> Option<serde_json::Map<String, serde_json::Value>> {
+    let data = fs::read_to_string(path).ok()?;
+    serde_json::from_str::<serde_json::Value>(&data)
+        .ok()?
+        .as_object()
+        .cloned()
+}
+
+fn legacy_config_sources(config_root: &Path) -> Vec<PathBuf> {
+    vec![
+        config_root.join("sas2saveeditor").join("config.json"),
+        config_root.join("sas1-save-editor").join("config.json"),
+        config_root.join("sas2-save-editor").join("config.json"),
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn migrates_legacy_configs_oldest_to_newest() {
+        let dir = std::env::temp_dir().join(format!(
+            "salty-save-editor-config-migration-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        let root = dir.join("salty-save-editor");
+        fs::create_dir_all(root.join("sas1")).unwrap();
+        fs::create_dir_all(root.join("sas2")).unwrap();
+        let old_a = dir.join("sas2saveeditor");
+        let old_b = dir.join("sas1-save-editor");
+        let old_c = dir.join("sas2-save-editor");
+        for old in [&old_a, &old_b, &old_c] {
+            fs::create_dir_all(old).unwrap();
+        }
+        fs::write(old_a.join("config.json"), r#"{"game_path":"/old/sas2"}"#).unwrap();
+        fs::write(
+            old_b.join("config.json"),
+            r#"{"game_path":"/mid/sas2","sas1_game_path":"/mid/sas1","grid_font_size":13.0}"#,
+        )
+        .unwrap();
+        fs::write(
+            old_c.join("config.json"),
+            r#"{"game_path":"/new/sas2","sas1_game_path":"/new/sas1","grid_font_size":14.0}"#,
+        )
+        .unwrap();
+
+        let cfg = SaveEditorConfig::load_from_root(&root);
+        assert_eq!(cfg.sas1_game_path, Some(PathBuf::from("/new/sas1")));
+        assert_eq!(cfg.sas2_game_path, Some(PathBuf::from("/new/sas2")));
+        assert_eq!(cfg.grid_font_size, 14.0);
+        let _ = fs::remove_dir_all(&dir);
     }
 }

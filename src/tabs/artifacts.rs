@@ -1398,7 +1398,7 @@ impl SaveEditor {
     /// The Resalter artifact boost overrides for the current game path, cached so the JSON is not re-read from disk every frame.
     /// Returns an owned copy so the caller can hold it across closures that also borrow `self`.
     fn resalter_boosts_cache(&mut self) -> HashMap<i32, ArtifactBoostOverride> {
-        let path = self.config.game_path.clone();
+        let path = self.config.sas2_game_path.clone();
         if self
             .resalter_boosts_cache
             .as_ref()

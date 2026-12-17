@@ -73,7 +73,7 @@ impl SaveEditor {
 
     fn current_sas2_limits(&mut self) -> Option<Sas2VanillaLimits> {
         if self.sas2_vanilla_limits.is_none() && self.sas2_vanilla_limits_error.is_none() {
-            if let Some(game_path) = self.config.game_path.clone() {
+            if let Some(game_path) = self.config.sas2_game_path.clone() {
                 self.refresh_sas2_vanilla_limits(&game_path);
             }
         }

@@ -295,7 +295,7 @@ impl SaveEditor {
         // Load catalogs immediately if we already have the default game's folder stored.
         // The SaS1 side loads lazily on its first frame because it needs the save's enhanced flag.
         if edition == Edition::Sas2 {
-            if let Some(game_path) = &app.config.game_path.clone() {
+            if let Some(game_path) = &app.config.sas2_game_path.clone() {
                 app.load_catalogs(game_path);
             }
         }
@@ -394,7 +394,7 @@ impl SaveEditor {
                 Some("This folder is not a Salt and Sacrifice game folder.".into());
             return;
         }
-        self.config.game_path = Some(path.clone());
+        self.config.sas2_game_path = Some(path.clone());
         self.config.save(self.edition);
         if self.file_path.is_none() {
             self.active_game = Some(Game::Sas2);
@@ -482,7 +482,7 @@ impl SaveEditor {
                     self.conversion_just_happened = false;
                     self.conversion_confirm_sanitize = false;
                     self.conversion_status = None;
-                    if let Some(game_path) = self.config.game_path.clone() {
+                    if let Some(game_path) = self.config.sas2_game_path.clone() {
                         if self.catalog.is_none()
                             || self.monster_catalog.is_none()
                             || self.skilltree_catalog.is_none()
@@ -599,7 +599,7 @@ impl SaveEditor {
 
     /// Open the XNB file picker and populate `export_picker`.
     pub fn export_assets(&mut self) {
-        let game_path = match &self.config.game_path {
+        let game_path = match &self.config.sas2_game_path {
             Some(p) => p.clone(),
             None => {
                 eprintln!("Game folder not set");
@@ -650,7 +650,7 @@ impl SaveEditor {
                             "Salt and Sanctuary: not set",
                         ),
                     };
-                    match &self.config.game_path {
+                    match &self.config.sas2_game_path {
                         Some(path) => ui.label(format!(
                             "Salt and Sacrifice: {}",
                             path.display()
@@ -1164,7 +1164,7 @@ impl eframe::App for SaveEditor {
             && self.skilltree_texture.is_none()
             && self.skilltree_catalog.is_some()
         {
-            if let Some(game_path) = &self.config.game_path {
+            if let Some(game_path) = &self.config.sas2_game_path {
                 match load_skilltree_texture(game_path, ui.ctx()) {
                     Ok(tex) => self.skilltree_texture = Some(tex),
                     Err(e) => self.skilltree_texture_error = Some(e),
@@ -1175,7 +1175,7 @@ impl eframe::App for SaveEditor {
             && self.skilltree_logos_texture.is_none()
             && self.skilltree_catalog.is_some()
         {
-            if let Some(game_path) = &self.config.game_path {
+            if let Some(game_path) = &self.config.sas2_game_path {
                 match load_skilltree_logos_texture(game_path, ui.ctx()) {
                     Ok(tex) => self.skilltree_logos_texture = Some(tex),
                     Err(e) => self.skilltree_logos_texture_error = Some(e),
@@ -1186,7 +1186,7 @@ impl eframe::App for SaveEditor {
         // One atlas serves whichever game is open. The icon layout differs per game, so a leftover atlas of the other game is dropped.
         let (atlas_root, atlas_layout) = match self.active_game {
             Some(Game::Sas1) => (self.config.sas1_game_path.clone(), AtlasLayout::Sas1),
-            _ => (self.config.game_path.clone(), AtlasLayout::Sas2),
+            _ => (self.config.sas2_game_path.clone(), AtlasLayout::Sas2),
         };
         if self
             .item_atlas
@@ -1266,7 +1266,7 @@ impl eframe::App for SaveEditor {
                         self.choose_sas1_game_folder();
                     }
                 }
-            } else if let Some(game_path) = &self.config.game_path {
+            } else if let Some(game_path) = &self.config.sas2_game_path {
                 ui.label(format!("Salt and Sacrifice game folder: {}", game_path.display()));
             } else {
                 ui.colored_label(
@@ -1374,7 +1374,7 @@ impl eframe::App for SaveEditor {
                         }
                     }
                     Tab::Cosmetics => {
-                        let game_path = self.config.game_path.clone();
+                        let game_path = self.config.sas2_game_path.clone();
                         let mut backend = crate::looks::sas2::Sas2Looks {
                             save,
                             preview: &mut self.player_preview,
@@ -1445,7 +1445,7 @@ impl eframe::App for SaveEditor {
                 if let Some(root) = &mut self.export_picker {
                     match show_export_picker(ui, root, &mut self.export_overwrite) {
                         Some(files) if !files.is_empty() => {
-                            let game_path = self.config.game_path.clone().unwrap();
+                            let game_path = self.config.sas2_game_path.clone().unwrap();
                             self.export_state =
                                 Some(start_export_job(game_path, files, self.export_overwrite));
                             self.export_picker_open = false;

@@ -186,7 +186,7 @@ pub fn run(edition: Edition) -> eframe::Result<()> {
     if let Some(folder) = startup.game_folder.clone() {
         match sas_parser::detect_game_folder(&folder) {
             Some(Game::Sas1) => config.sas1_game_path = Some(folder),
-            Some(Game::Sas2) => config.game_path = Some(folder),
+            Some(Game::Sas2) => config.sas2_game_path = Some(folder),
             None => {
                 startup_error = Some(format!(
                     "Not a Salt and Sanctuary or Salt and Sacrifice game folder: {}",
