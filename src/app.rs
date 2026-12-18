@@ -21,6 +21,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
+mod game_menu;
 mod settings;
 pub use settings::SettingsTab;
 
@@ -411,12 +412,6 @@ impl SaveEditor {
         self.skilltree_ui.centered = false;
         self.player_preview = None;
         self.player_preview_error = None;
-    }
-
-    pub fn choose_game_folder(&mut self) {
-        if let Some(folder) = FileDialog::new().pick_folder() {
-            self.set_game_path(folder);
-        }
     }
 
     pub fn choose_sas2_game_folder(&mut self) {
@@ -831,18 +826,6 @@ impl eframe::App for SaveEditor {
                     }
                 });
                 ui.menu_button("Settings", |ui| {
-                    if ui.button("Set Game Folder").clicked() {
-                        self.choose_game_folder();
-                        ui.close();
-                    }
-                    if ui.button("Set SaS1 Game Folder").clicked() {
-                        self.choose_sas1_game_folder();
-                        ui.close();
-                    }
-                    if ui.button("Set SaS2 Game Folder").clicked() {
-                        self.choose_sas2_game_folder();
-                        ui.close();
-                    }
                     if ui.button("Export XNB Files").clicked() {
                         self.export_assets();
                         ui.close();
@@ -856,6 +839,7 @@ impl eframe::App for SaveEditor {
                         ui.close();
                     }
                 });
+                ui.menu_button("Game Paths", |ui| self.game_paths_menu(ui));
             });
 
             self.show_settings_window(ui.ctx());

@@ -17,8 +17,6 @@ pub mod theme;
 
 use crate::app::SaveEditor;
 use crate::config::SaveEditorConfig;
-#[cfg(not(debug_assertions))]
-use hide_console::hide_console;
 use sas_parser::{Edition, Game};
 use std::path::PathBuf;
 
@@ -131,8 +129,11 @@ fn apply_steam_deck_dpi_workaround() {
 
 /// Run the save editor edition. The edition decides the default supported game and config folder.
 pub fn run(edition: Edition) -> eframe::Result<()> {
-    #[cfg(not(debug_assertions))]
-    hide_console();
+    sas_ui::attach_parent_console();
+    sas_ui::install_crash_log(
+        log_dir(),
+        format!("{} Save Editor {}", edition.short_label(), env!("CARGO_PKG_VERSION")),
+    );
 
     unsafe {
         std::env::set_var("SAS_EDITION", edition.short_label());
@@ -240,7 +241,7 @@ pub fn run(edition: Edition) -> eframe::Result<()> {
         Edition::Sas1 => "SaS1 Save Editor",
         Edition::Sas2 => "SaS2 Save Editor",
     };
-    eframe::run_native(
+    let result = eframe::run_native(
         app_name,
         options,
         Box::new(move |_cc| {
@@ -257,7 +258,18 @@ pub fn run(edition: Edition) -> eframe::Result<()> {
             }
             Ok(Box::new(app))
         }),
-    )
+    );
+    // Release builds on Windows have no console, so keep a record of why the window never opened.
+    if let Err(error) = &result {
+        let _ = sas_ui::write_crash_log(&log_dir(), &format!("{app_name}\n{error}\n"));
+    }
+    result
+}
+
+fn log_dir() -> PathBuf {
+    SaveEditorConfig::config_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("logs")
 }
 
 #[cfg(test)]

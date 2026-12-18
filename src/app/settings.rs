@@ -99,35 +99,6 @@ impl SaveEditor {
     }
 
     fn general_settings(&mut self, ui: &mut egui::Ui) {
-        ui.heading("Game Folders");
-        for (name, path) in [
-            ("Salt and Sanctuary", &self.config.sas1_game_path),
-            ("Salt and Sacrifice", &self.config.sas2_game_path),
-        ] {
-            match path {
-                Some(path) => ui.label(format!("{name}: {}", path.display())),
-                None => ui.colored_label(egui::Color32::YELLOW, format!("{name}: not set")),
-            };
-        }
-        let note = "Both games can be opened in either edition. The edition only decides which game opens first.";
-        ui.horizontal_wrapped(|ui| {
-            if ui
-                .button("Set SaS1 Game Folder")
-                .on_hover_text(note)
-                .clicked()
-            {
-                self.choose_sas1_game_folder();
-            }
-            if ui
-                .button("Set SaS2 Game Folder")
-                .on_hover_text(note)
-                .clicked()
-            {
-                self.choose_sas2_game_folder();
-            }
-        });
-
-        ui.separator();
         ui.heading("Window");
         let mut changed = ui
             .checkbox(

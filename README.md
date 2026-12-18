@@ -18,7 +18,7 @@ has its own folder in the config:
     ~/.config/sas1-save-editor/config.json
     ~/.config/sas2-save-editor/config.json
 
-Use Settings -> Set Game Folder to pick either game folder; the game is detected automatically.
+Use the Game Paths menu to set either game folder. The current path is shown under each button.
 The two configs are independent. The old shared config is copied into the edition config on first
 run.
 
@@ -85,7 +85,7 @@ backup).
 ## Common features
 
 - Menu bar and top tab bar, shared theme and UI settings.
-- Set a separate game folder for each game. SaS1 uses `sas1_game_path`, SaS2 uses `game_path`.
+- Set a separate game folder for each game. SaS1 uses `sas1_game_path`, SaS2 uses `sas2_game_path`.
 - XNB export picker for any `Content` asset.
 - Window position and state persistence.
 
@@ -117,7 +117,7 @@ CLI options:
 The test flag checks the platform folders the games use. On Linux, Salt and Sacrifice saves are
 found through the documents folder, because the Proton prefix links it to the home folder.
 
-Open a `datN.slv` file, or drop one into the window. Set the game folder in Settings to enable
+Open a `datN.slv` file, or drop one into the window. Set the game folder in the Game Paths menu to enable
 item icons, monster sprites and the skill tree. Close the game before editing a save, and keep the
 generated backup until the edited save loads correctly.
 
@@ -125,6 +125,11 @@ Native Wayland file drops work through a patched winit build. If drops fail on y
 enable `Force XWayland on Wayland` in Settings to run the editor through XWayland as a fallback.
 
 ## Notes
+
+- Windows release builds open no console. Output still reaches the terminal when the app is
+  started from one.
+- Crash logs are written to the `logs` folder in the config folder, and only the newest three are
+  kept.
 
 - Salt and Sanctuary saves have no checksum.
 - SaS1 beast dictionary entries are written in sorted key order. The game does not depend on the
