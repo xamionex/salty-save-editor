@@ -149,7 +149,7 @@ pub struct Sas2Looks<'a> {
 
 /// Char def candidates for the player, in the order the game would resolve them:
 /// the "hero" monster def's def field first, then CharDefMgr's fallback entry ("base").
-fn player_char_def_candidates(monsters: Option<&MonsterCatalog>) -> Vec<String> {
+pub(crate) fn player_char_def_candidates(monsters: Option<&MonsterCatalog>) -> Vec<String> {
     use crate::player_preview::{FALLBACK_CHAR_DEF, PLAYER_MONSTER_DEF};
     let mut candidates: Vec<String> = Vec::new();
     if let Some(cat) = monsters {

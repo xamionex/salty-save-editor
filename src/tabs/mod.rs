@@ -2,6 +2,7 @@ pub mod artifacts;
 pub mod bestiary;
 pub mod convert;
 pub mod cosmetics;
+pub mod duration;
 pub mod equipment;
 pub mod faction;
 pub mod flags;

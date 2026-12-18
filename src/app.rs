@@ -22,7 +22,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
 mod game_menu;
+mod save_list;
 mod settings;
+pub use save_list::SaveList;
 pub use settings::SettingsTab;
 
 pub struct SaveEditor {
@@ -140,6 +142,10 @@ pub struct SaveEditor {
     pub export_overwrite: bool,
 
     // Settings window
+    pub save_list: SaveList,
+    /// Asking before the open save is closed.
+    pub confirm_close: bool,
+
     pub settings_open: bool,
     pub settings_tab: SettingsTab,
 
@@ -274,6 +280,9 @@ impl SaveEditor {
             export_picker_open: false,
             export_state: None,
             export_overwrite: false,
+
+            save_list: SaveList::default(),
+            confirm_close: false,
 
             settings_open: false,
             settings_tab: SettingsTab::default(),
@@ -816,6 +825,10 @@ impl eframe::App for SaveEditor {
                         self.open_file();
                         ui.close();
                     }
+                    if ui.add_enabled(self.has_save(), egui::Button::new("All Saves")).clicked() {
+                        self.confirm_close = true;
+                        ui.close();
+                    }
                     if ui.button("Save").clicked() {
                         self.save_file();
                         ui.close();
@@ -844,6 +857,7 @@ impl eframe::App for SaveEditor {
 
             self.show_settings_window(ui.ctx());
             self.show_theme_window(ui.ctx());
+            self.show_save_dialogs(ui.ctx());
 
             // Game folder status line for the game that is currently open.
             if self.active_game == Some(Game::Sas1) {
@@ -881,7 +895,9 @@ impl eframe::App for SaveEditor {
 
             ui.separator();
 
-            if self.active_game == Some(Game::Sas1) {
+            if !self.has_save() {
+                self.show_save_list(ui);
+            } else if self.active_game == Some(Game::Sas1) {
                 self.show_sas1_ui(ui);
             } else {
             // The borrow checker doesn't let us pass &mut self.save_data to a method that also borrows self, so we briefly take ownership.
@@ -1005,11 +1021,6 @@ impl eframe::App for SaveEditor {
                     // The convert tab replaced self.save_data, pick it up
                     save_taken = self.save_data.take();
                     self.conversion_just_happened = false;
-                }
-            } else {
-                ui.label("Open a Salt and Sanctuary or Sacrifice .slv save, or drop one into the window.");
-                if ui.button("Open Save File").clicked() {
-                    self.load_requested = true;
                 }
             }
 

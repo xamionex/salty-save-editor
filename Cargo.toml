@@ -4,6 +4,7 @@ version = "1.5.0"
 edition = "2024"
 
 [dependencies]
+chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
 sas-parser = { git = "https://github.com/xamionex/sas-parser.git" }
 sas-ui = { git = "https://github.com/xamionex/sas-ui.git" }
 eframe = { version = "0.36.2", default-features = false, features = ["default_fonts", "glow", "links", "wgpu", "x11"] }

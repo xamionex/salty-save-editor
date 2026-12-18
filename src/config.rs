@@ -14,6 +14,16 @@ pub struct SaveEditorConfig {
     #[serde(default)]
     pub sas2_game_path: Option<PathBuf>,
 
+    /// Save folders picked in Game Paths. Detected folders are used when unset.
+    #[serde(default)]
+    pub sas1_save_dir: Option<PathBuf>,
+    #[serde(default)]
+    pub sas2_save_dir: Option<PathBuf>,
+
+    /// Which Salt and Sanctuary saves to list when both native and Proton ones exist.
+    #[serde(default)]
+    pub sas1_save_source: Option<crate::save_folders::SaveSource>,
+
     #[serde(default = "default_item_icon_size")]
     pub item_icon_size: f32,
 
@@ -198,6 +208,9 @@ impl Default for SaveEditorConfig {
         Self {
             sas1_game_path: None,
             sas2_game_path: None,
+            sas1_save_dir: None,
+            sas2_save_dir: None,
+            sas1_save_source: None,
             item_icon_size: default_item_icon_size(),
             grid_font_size: default_grid_font_size(),
             sidebar_font_size: default_sidebar_font_size(),

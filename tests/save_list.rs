@@ -1,0 +1,137 @@
+//! Finding save folders, reading save cards and the save list screen.
+
+mod common;
+
+use salty_save_editor::app::SaveEditor;
+use salty_save_editor::config::SaveEditorConfig;
+use salty_save_editor::save_folders::{Resolved, SaveEnv, SaveSource, detect, resolve};
+use salty_save_editor::save_summary::{humanize, read_cards};
+use sas_parser::{Edition, Game};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+struct Temp(PathBuf);
+
+impl Temp {
+    fn new(name: &str) -> Self {
+        let path = std::env::temp_dir().join(format!("sas-saves-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&path);
+        fs::create_dir_all(&path).unwrap();
+        Self(path)
+    }
+
+    fn env(&self) -> SaveEnv {
+        SaveEnv {
+            home: self.0.join("home"),
+            data_dir: self.0.join("home/.local/share"),
+            documents: self.0.join("home/Documents"),
+            mnt: self.0.join("mnt"),
+        }
+    }
+}
+
+impl Drop for Temp {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn write(path: &Path, data: &[u8]) {
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, data).unwrap();
+}
+
+const PROTON: &str = "pfx/drive_c/users/steamuser/Documents/Salt and Sanctuary/savedata";
+
+#[cfg(target_os = "linux")]
+#[test]
+fn finds_native_and_proton_folders_and_asks_once() {
+    let temp = Temp::new("detect");
+    let env = temp.env();
+    let native = env.data_dir.join("SaltAndSanctuary");
+    write(&native.join("dat0.slv"), b"x");
+    write(&native.join("dat0.slvb"), b"x");
+    write(&native.join("dat0.slv.1.bak"), b"x");
+    let library = temp.0.join("library");
+    let vdf = format!(
+        "\"libraryfolders\"\n{{\n\t\"path\"\t\t\"{}\"\n}}\n",
+        library.display()
+    );
+    write(
+        &env.home
+            .join(".local/share/Steam/steamapps/libraryfolders.vdf"),
+        vdf.as_bytes(),
+    );
+    let proton = library.join("steamapps/compatdata/283640").join(PROTON);
+    write(&proton.join("dat1.slv"), b"x");
+
+    let found = detect(Game::Sas1, &env);
+    assert_eq!(
+        found
+            .iter()
+            .map(|f| (f.source, f.count))
+            .collect::<Vec<_>>(),
+        [(SaveSource::Native, 1), (SaveSource::Proton, 1)]
+    );
+    let mut config = SaveEditorConfig::default();
+    assert!(matches!(
+        resolve(&config, Game::Sas1, &env),
+        Resolved::Ask { .. }
+    ));
+    config.sas1_save_source = Some(SaveSource::Proton);
+    assert_eq!(
+        resolve(&config, Game::Sas1, &env),
+        Resolved::Folder(proton.clone())
+    );
+    config.sas1_save_dir = Some(temp.0.join("mine"));
+    assert_eq!(
+        resolve(&config, Game::Sas1, &env),
+        Resolved::Folder(temp.0.join("mine"))
+    );
+
+    // A prefix that links to the native folder is the same saves, so there is nothing to ask.
+    fs::remove_dir_all(&proton).unwrap();
+    std::os::unix::fs::symlink(&native, &proton).unwrap();
+    assert_eq!(detect(Game::Sas1, &env).len(), 1);
+}
+
+#[test]
+fn cards_read_both_games_and_keep_unreadable_files() {
+    let temp = Temp::new("cards");
+    let mut sas1 = common::sas1_save();
+    sas1.playthrough_number = 2;
+    write(&temp.0.join("dat0.slv"), &sas1.to_bytes().unwrap());
+    write(
+        &temp.0.join("dat1.slv"),
+        &common::sas2_save().to_bytes().unwrap(),
+    );
+    write(&temp.0.join("dat2.slv"), b"broken");
+
+    let mut cards = read_cards(&temp.0);
+    cards.sort_by(|a, b| a.path.cmp(&b.path));
+    let first = cards[0].summary.as_ref().unwrap();
+    assert_eq!((first.money_name, first.ng), ("gold", 2));
+    assert_eq!(cards[1].summary.as_ref().unwrap().money_name, "silver");
+    assert!(cards[2].summary.is_err());
+    assert_eq!(humanize(101_520.0), "1d 4h 12m");
+    assert_eq!(humanize(42.9), "42s");
+}
+
+#[test]
+fn a_card_opens_and_closing_returns_to_the_list() {
+    let temp = Temp::new("open");
+    let path = temp.0.join("dat0.slv");
+    write(&path, &common::sas2_save().to_bytes().unwrap());
+    let config = SaveEditorConfig {
+        sas2_save_dir: Some(temp.0.clone()),
+        ..Default::default()
+    };
+    let mut app = SaveEditor::with_config(config, Edition::Sas2);
+    app.save_list.env = temp.env();
+    assert!(!app.has_save());
+    app.open_path(path);
+    assert!(app.has_save());
+    app.close_save();
+    assert!(!app.has_save());
+    assert_eq!(app.file_path, None);
+}

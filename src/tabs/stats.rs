@@ -159,11 +159,7 @@ impl SaveEditor {
                 ui.end_row();
 
                 ui.label("Time Played (seconds):");
-                ui.add(
-                    egui::DragValue::new(&mut save.stats.time_played)
-                        .speed(1.0)
-                        .range(0.0..=1e12),
-                );
+                crate::tabs::duration::time_played(ui, &mut save.stats.time_played);
                 ui.end_row();
             });
 
@@ -551,14 +547,7 @@ pub mod sas1 {
 
                 ui.label("Time Played (seconds):");
                 let mut seconds = save.elapsed_time_ticks as f64 / 10_000_000.0;
-                if ui
-                    .add(
-                        egui::DragValue::new(&mut seconds)
-                            .speed(1.0)
-                            .range(0.0..=1e12),
-                    )
-                    .changed()
-                {
+                if crate::tabs::duration::time_played(ui, &mut seconds) {
                     save.elapsed_time_ticks = (seconds * 10_000_000.0) as i64;
                 }
                 ui.end_row();
