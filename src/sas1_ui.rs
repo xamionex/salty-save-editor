@@ -612,6 +612,12 @@ impl SaveEditor {
             .show_separator_line(false)
             .show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
+                    if let Some(tab) = self
+                        .sas1_tab_history
+                        .buttons(ui, self.config.tabs_font_size)
+                    {
+                        self.sas1.active_tab = tab;
+                    }
                     crate::tabs::tab_bar(
                         ui,
                         self.config.tabs_font_size,

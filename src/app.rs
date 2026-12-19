@@ -37,6 +37,10 @@ pub struct SaveEditor {
     pub file_path: Option<PathBuf>,
     pub error_message: Option<String>,
     pub active_tab: Tab,
+    tab_history: sas_ui::TabHistory<Tab>,
+    pub(crate) sas1_tab_history: sas_ui::TabHistory<crate::sas1_ui::Sas1Tab>,
+    /// The save and game the histories belong to.
+    tab_history_save: Option<(Option<PathBuf>, Option<Game>)>,
 
     pub config: SaveEditorConfig,
 
@@ -218,6 +222,9 @@ impl SaveEditor {
             file_path: None,
             error_message: None,
             active_tab: Tab::Stats,
+            tab_history: Default::default(),
+            sas1_tab_history: Default::default(),
+            tab_history_save: None,
 
             config,
             catalog: None,
@@ -743,6 +750,41 @@ impl SaveEditor {
     }
 }
 
+impl SaveEditor {
+    fn handle_tab_history_mouse(&mut self, ctx: &egui::Context) {
+        if !self.has_save() {
+            return;
+        }
+        if self.active_game == Some(Game::Sas1) {
+            if let Some(tab) = self.sas1_tab_history.mouse(ctx) {
+                self.sas1.active_tab = tab;
+            }
+        } else if let Some(tab) = self.tab_history.mouse(ctx) {
+            self.active_tab = tab;
+        }
+    }
+
+    /// Runs at the end of a frame, so tab changes made by the editor itself are recorded too.
+    fn record_tab_history(&mut self) {
+        let shown = self
+            .has_save()
+            .then(|| (self.file_path.clone(), self.active_game));
+        if self.tab_history_save != shown {
+            self.tab_history.clear();
+            self.sas1_tab_history.clear();
+            self.tab_history_save = shown;
+        }
+        if !self.has_save() {
+            return;
+        }
+        if self.active_game == Some(Game::Sas1) {
+            self.sas1_tab_history.observe(self.sas1.active_tab, false);
+        } else {
+            self.tab_history.observe(self.active_tab, false);
+        }
+    }
+}
+
 impl eframe::App for SaveEditor {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut Frame) {
         let ctx = ui.ctx();
@@ -771,6 +813,7 @@ impl eframe::App for SaveEditor {
 
         self.update_runtime(ctx);
         self.update_window_state(ctx);
+        self.handle_tab_history_mouse(ui.ctx());
 
         if self.active_game != Some(Game::Sas1)
             && self.skilltree_texture.is_none()
@@ -909,6 +952,11 @@ impl eframe::App for SaveEditor {
                     .show_separator_line(false)
                     .show(ui, |ui| {
                         ui.horizontal_wrapped(|ui| {
+                            if let Some(tab) =
+                                self.tab_history.buttons(ui, self.config.tabs_font_size)
+                            {
+                                self.active_tab = tab;
+                            }
                             crate::tabs::tab_bar(
                                 ui,
                                 self.config.tabs_font_size,
@@ -1064,5 +1112,6 @@ impl eframe::App for SaveEditor {
                 }
             }
         });
+        self.record_tab_history();
     }
 }
