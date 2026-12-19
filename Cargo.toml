@@ -2,6 +2,7 @@
 name = "salty-save-editor"
 version = "1.5.0"
 edition = "2024"
+default-run = "salty-save-editor"
 
 [dependencies]
 chrono = { version = "0.4.46", default-features = false, features = ["clock"] }
