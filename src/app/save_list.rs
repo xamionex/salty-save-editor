@@ -13,19 +13,21 @@ use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::SystemTime;
 
-const PORTRAIT: egui::Vec2 = egui::vec2(184.0, 162.0);
+/// The square portrait is as tall as this many detail lines, the most a card shows.
+const DETAIL_LINES: f32 = 6.0;
+const DETAIL_SPACING: f32 = 4.0;
 /// The part of the portrait canvas shown, relative to the character's feet.
 /// Salt and Sacrifice draws characters in larger units, and some of its weapons stand far above the head.
 fn view(looks: &Looks) -> egui::Rect {
     let (half_width, top, bottom) = match looks {
-        Looks::Sas1(_) => (115.0, -170.0, 32.0),
-        Looks::Sas2(_) => (161.0, -262.0, 22.0),
+        Looks::Sas1(_) => (101.0, -170.0, 32.0),
+        Looks::Sas2(_) => (142.0, -262.0, 22.0),
     };
     egui::Rect::from_min_max(egui::pos2(-half_width, top), egui::pos2(half_width, bottom))
 }
 /// Below this width the two games are stacked.
 const TWO_COLUMN_WIDTH: f32 = 800.0;
-const GAMES: [Game; 2] = [Game::Sas2, Game::Sas1];
+const GAMES: [Game; 2] = [Game::Sas1, Game::Sas2];
 
 /// One game's column.
 struct Column {
@@ -110,9 +112,38 @@ impl SaveList {
     }
 }
 
+fn show_column_header(ui: &mut egui::Ui, column: &Column) {
+    ui.heading(column.game.label());
+    match &column.folder {
+        Resolved::Folder(dir) => {
+            ui.label(
+                egui::RichText::new(dir.display().to_string())
+                    .small()
+                    .weak(),
+            );
+            if column.cards.is_empty() {
+                ui.label("No saves in this folder.");
+            }
+        }
+        Resolved::Ask { .. } => {
+            ui.label("Choose between Proton and native saves.");
+        }
+        Resolved::Missing => {
+            ui.label("No saves found. Set the save folder in Game Paths.");
+        }
+    }
+}
+
+fn detail_height(ui: &egui::Ui) -> f32 {
+    let line = ui.text_style_height(&egui::TextStyle::Body);
+    // The level line is a horizontal row, which is at least as tall as a widget.
+    let row = line.max(ui.spacing().interact_size.y);
+    (DETAIL_LINES - 1.0) * (line + DETAIL_SPACING) + row
+}
+
 /// The lines beside the portrait.
 fn show_details(ui: &mut egui::Ui, summary: &Summary, modified: SystemTime) {
-    ui.spacing_mut().item_spacing.y = 4.0;
+    ui.spacing_mut().item_spacing.y = DETAIL_SPACING;
     ui.strong(&summary.name);
     ui.horizontal(|ui| {
         ui.label(format!("Level {}", summary.level));
@@ -284,14 +315,13 @@ impl SaveEditor {
             .show(ui, |ui| {
                 ui.style_mut().interaction.selectable_labels = false;
                 if ui.available_width() >= TWO_COLUMN_WIDTH {
-                    ui.columns(columns.len(), |uis| {
-                        for (ui, column) in uis.iter_mut().zip(&columns) {
-                            self.show_column(ui, column, &mut open);
-                        }
-                    });
+                    self.show_grid(ui, &columns, &mut open);
                 } else {
                     for column in &columns {
-                        self.show_column(ui, column, &mut open);
+                        show_column_header(ui, column);
+                        for card in &column.cards {
+                            self.show_clickable_card(ui, card, &mut open);
+                        }
                         ui.add_space(12.0);
                     }
                 }
@@ -302,30 +332,32 @@ impl SaveEditor {
         }
     }
 
-    fn show_column(&self, ui: &mut egui::Ui, column: &Column, open: &mut Option<PathBuf>) {
-        ui.heading(column.game.label());
-        match &column.folder {
-            Resolved::Folder(dir) => {
-                ui.label(
-                    egui::RichText::new(dir.display().to_string())
-                        .small()
-                        .weak(),
-                );
-                if column.cards.is_empty() {
-                    ui.label("No saves in this folder.");
+    /// Both games side by side, one row per slot position, so the rows of the two columns stay level.
+    fn show_grid(&self, ui: &mut egui::Ui, columns: &[Column], open: &mut Option<PathBuf>) {
+        ui.columns(columns.len(), |uis| {
+            for (ui, column) in uis.iter_mut().zip(columns) {
+                show_column_header(ui, column);
+            }
+        });
+        let rows = columns
+            .iter()
+            .map(|column| column.cards.len())
+            .max()
+            .unwrap_or(0);
+        for row in 0..rows {
+            ui.columns(columns.len(), |uis| {
+                for (ui, column) in uis.iter_mut().zip(columns) {
+                    if let Some(card) = column.cards.get(row) {
+                        self.show_clickable_card(ui, card, open);
+                    }
                 }
-            }
-            Resolved::Ask { .. } => {
-                ui.label("Choose between Proton and native saves.");
-            }
-            Resolved::Missing => {
-                ui.label("No saves found. Set the save folder in Game Paths.");
-            }
+            });
         }
-        for card in &column.cards {
-            if self.show_card(ui, card).clicked() {
-                *open = Some(card.path.clone());
-            }
+    }
+
+    fn show_clickable_card(&self, ui: &mut egui::Ui, card: &SaveCard, open: &mut Option<PathBuf>) {
+        if self.show_card(ui, card).clicked() {
+            *open = Some(card.path.clone());
         }
     }
 
@@ -339,11 +371,15 @@ impl SaveEditor {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
                 self.show_portrait(ui, card, &file);
-                ui.vertical(|ui| match &card.summary {
-                    Ok(summary) => show_details(ui, summary, card.modified),
-                    Err(error) => {
-                        ui.strong(&file);
-                        ui.colored_label(ui.visuals().error_fg_color, error);
+                ui.vertical(|ui| {
+                    // Every card is at least this tall, so both columns share their row height.
+                    ui.set_min_height(detail_height(ui));
+                    match &card.summary {
+                        Ok(summary) => show_details(ui, summary, card.modified),
+                        Err(error) => {
+                            ui.strong(&file);
+                            ui.colored_label(ui.visuals().error_fg_color, error);
+                        }
                     }
                 });
             });
@@ -357,7 +393,8 @@ impl SaveEditor {
 
     /// The animated character with the slot number at the top left and the file name at the bottom right.
     fn show_portrait(&self, ui: &mut egui::Ui, card: &SaveCard, file: &str) {
-        let (rect, _) = ui.allocate_exact_size(PORTRAIT, egui::Sense::hover());
+        let size = egui::Vec2::splat(detail_height(ui));
+        let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
         if !ui.is_rect_visible(rect) {
             return;
         }
