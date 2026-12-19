@@ -21,6 +21,9 @@ has its own folder in the config:
 Use the Game Paths menu to set either game folder. The current path is shown under each button.
 
 With no save open, the editor lists the saves of both games, and File -> All Saves returns there.
+Each card shows the character in the saved gear with the idle animation of the game's own load
+screen, plus the slot number and file name. Helmets are always shown, even when a game setting
+hides them.
 Save folders are detected, including Proton prefixes in every Steam library on Linux. If Salt and
 Sanctuary has both native and Proton saves you are asked which to use. Game Paths can change that
 answer or set a save folder yourself.

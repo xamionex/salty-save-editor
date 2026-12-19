@@ -5,7 +5,7 @@ mod common;
 use salty_save_editor::app::SaveEditor;
 use salty_save_editor::config::SaveEditorConfig;
 use salty_save_editor::save_folders::{Resolved, SaveEnv, SaveSource, detect, resolve};
-use salty_save_editor::save_summary::{humanize, read_cards};
+use salty_save_editor::save_summary::{ago, humanize, read_cards, slot};
 use sas_parser::{Edition, Game};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -107,8 +107,7 @@ fn cards_read_both_games_and_keep_unreadable_files() {
     );
     write(&temp.0.join("dat2.slv"), b"broken");
 
-    let mut cards = read_cards(&temp.0);
-    cards.sort_by(|a, b| a.path.cmp(&b.path));
+    let cards = read_cards(&temp.0);
     let first = cards[0].summary.as_ref().unwrap();
     assert_eq!((first.money_name, first.ng), ("gold", 2));
     assert_eq!(cards[1].summary.as_ref().unwrap().money_name, "silver");
@@ -134,4 +133,26 @@ fn a_card_opens_and_closing_returns_to_the_list() {
     app.close_save();
     assert!(!app.has_save());
     assert_eq!(app.file_path, None);
+}
+
+#[test]
+fn cards_follow_slot_order_and_count_from_one() {
+    let temp = Temp::new("order");
+    for name in ["dat10.slv", "tester.slv", "dat2.slv", "dat0.slv"] {
+        write(&temp.0.join(name), &common::sas2_save().to_bytes().unwrap());
+    }
+    let cards = read_cards(&temp.0);
+    let slots: Vec<Option<u64>> = cards.iter().map(|card| slot(&card.path)).collect();
+    assert_eq!(slots, [Some(1), Some(3), Some(11), None]);
+}
+
+#[test]
+fn ages_use_the_largest_unit() {
+    let now = std::time::SystemTime::now();
+    let age = |seconds| ago(now - std::time::Duration::from_secs(seconds), now);
+    assert_eq!(age(5), "just now");
+    assert_eq!(age(60), "1 minute ago");
+    assert_eq!(age(7_300), "2 hours ago");
+    assert_eq!(age(3 * 86_400), "3 days ago");
+    assert_eq!(age(800 * 86_400), "2 years ago");
 }

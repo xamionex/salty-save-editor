@@ -1,17 +1,16 @@
 //! What the save list shows about one save file.
 
-use crate::player_preview::CosmeticSelection;
-use sas_parser::GameSave;
-use sas_parser::sas1::Cosmetics;
+use sas_parser::{GameSave, SaveData, sas1};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::SystemTime;
 
 /// What the portrait of a save is drawn from.
 #[derive(Clone, Debug)]
 pub enum Looks {
-    Sas1(Cosmetics),
-    Sas2(CosmeticSelection),
+    Sas1(Arc<sas1::SaveData>),
+    Sas2(Arc<SaveData>),
 }
 
 #[derive(Clone, Debug)]
@@ -45,7 +44,7 @@ pub fn summarize(save: &GameSave) -> Summary {
             money: i64::from(save.gold),
             money_name: "gold",
             seconds: save.elapsed_time_ticks as f64 / 10_000_000.0,
-            looks: Looks::Sas1(save.cosmetics.clone()),
+            looks: Looks::Sas1(Arc::new(save.clone())),
         },
         GameSave::Sas2(save) => Summary {
             name: save.name.clone(),
@@ -56,10 +55,7 @@ pub fn summarize(save: &GameSave) -> Summary {
             money: save.stats.silver,
             money_name: "silver",
             seconds: save.stats.time_played,
-            looks: Looks::Sas2(CosmeticSelection::from_cosmetics(
-                &save.cosmetics,
-                save.stats.hazeburnt,
-            )),
+            looks: Looks::Sas2(Arc::new(save.clone())),
         },
     }
 }
@@ -84,6 +80,27 @@ pub fn humanize(seconds: f64) -> String {
     }
 }
 
+/// How long ago `time` was, in its largest unit.
+pub fn ago(time: SystemTime, now: SystemTime) -> String {
+    let seconds = now.duration_since(time).unwrap_or_default().as_secs();
+    let (count, unit) = match seconds {
+        0..60 => return "just now".to_string(),
+        60..3_600 => (seconds / 60, "minute"),
+        3_600..86_400 => (seconds / 3_600, "hour"),
+        86_400..2_592_000 => (seconds / 86_400, "day"),
+        2_592_000..31_536_000 => (seconds / 2_592_000, "month"),
+        _ => (seconds / 31_536_000, "year"),
+    };
+    let plural = if count == 1 { "" } else { "s" };
+    format!("{count} {unit}{plural} ago")
+}
+
+/// The slot the game shows for `datN.slv`, counting from 1.
+pub fn slot(path: &Path) -> Option<u64> {
+    let (number, _) = crate::save_location::save_sort_key(path);
+    number.checked_add(1)
+}
+
 pub fn date(time: SystemTime) -> String {
     chrono::DateTime::<chrono::Local>::from(time)
         .format("%Y-%m-%d %H:%M")
@@ -92,7 +109,7 @@ pub fn date(time: SystemTime) -> String {
 
 #[derive(Clone, Debug)]
 pub struct SaveCard {
-    pub path: std::path::PathBuf,
+    pub path: PathBuf,
     pub modified: SystemTime,
     pub summary: Result<Summary, String>,
 }
@@ -106,7 +123,7 @@ fn read_summary(path: &Path) -> Result<Summary, String> {
         .map_err(|error| error.to_string())
 }
 
-/// Read the saves in `dir`, newest first.
+/// Read the saves in `dir` in slot order, followed by other files by name.
 pub fn read_cards(dir: &Path) -> Vec<SaveCard> {
     let mut cards: Vec<SaveCard> = crate::save_folders::save_files(dir)
         .into_iter()
@@ -116,10 +133,6 @@ pub fn read_cards(dir: &Path) -> Vec<SaveCard> {
             path,
         })
         .collect();
-    cards.sort_by(|a, b| {
-        b.modified
-            .cmp(&a.modified)
-            .then_with(|| a.path.cmp(&b.path))
-    });
+    cards.sort_by_key(|card| crate::save_location::save_sort_key(&card.path));
     cards
 }

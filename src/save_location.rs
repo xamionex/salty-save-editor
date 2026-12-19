@@ -84,7 +84,7 @@ fn is_save_file(path: &Path) -> bool {
 
 /// Slots are named `datN.slv`, so sort by the slot number before the name.
 /// Other `.slv` files sort after the numbered slots.
-fn save_sort_key(path: &Path) -> (u64, String) {
+pub(crate) fn save_sort_key(path: &Path) -> (u64, String) {
     let name = path
         .file_name()
         .map(|name| name.to_string_lossy().to_lowercase())

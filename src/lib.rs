@@ -9,6 +9,7 @@ pub mod export;
 pub mod items;
 pub mod looks;
 pub mod player_preview;
+pub mod portrait;
 pub mod sas1_ui;
 pub mod save_folders;
 pub mod save_location;

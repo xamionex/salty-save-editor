@@ -1,17 +1,28 @@
 //! The start screen listing the saves of both games, and returning to it.
 
 use super::SaveEditor;
-use crate::looks::sas2::player_char_def_candidates;
-use crate::player_preview::{PlayerPreview, PreviewView};
-use crate::sas1_ui::{Sas1PreviewView, Sas1State};
+use crate::portrait::sas1::Sas1Portraits;
+use crate::portrait::sas2::Sas2Portraits;
+use crate::portrait::{ORIGIN, Portrait, frame_at};
 use crate::save_folders::{Resolved, SaveEnv, SaveFolder, SaveSource, resolve};
-use crate::save_summary::{Looks, SaveCard, date, humanize, read_cards};
+use crate::save_summary::{Looks, SaveCard, Summary, ago, date, humanize, read_cards, slot};
 use eframe::egui;
 use sas_parser::Game;
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::mpsc::{Receiver, channel};
+use std::time::SystemTime;
 
-const PORTRAIT: egui::Vec2 = egui::vec2(72.0, 96.0);
+const PORTRAIT: egui::Vec2 = egui::vec2(184.0, 162.0);
+/// The part of the portrait canvas shown, relative to the character's feet.
+/// Salt and Sacrifice draws characters in larger units, and some of its weapons stand far above the head.
+fn view(looks: &Looks) -> egui::Rect {
+    let (half_width, top, bottom) = match looks {
+        Looks::Sas1(_) => (115.0, -170.0, 32.0),
+        Looks::Sas2(_) => (161.0, -262.0, 22.0),
+    };
+    egui::Rect::from_min_max(egui::pos2(-half_width, top), egui::pos2(half_width, bottom))
+}
 /// Below this width the two games are stacked.
 const TWO_COLUMN_WIDTH: f32 = 800.0;
 const GAMES: [Game; 2] = [Game::Sas2, Game::Sas1];
@@ -23,13 +34,19 @@ struct Column {
     cards: Vec<SaveCard>,
 }
 
+/// The uploaded idle loop of one save.
+struct Animation {
+    frames: Vec<egui::TextureHandle>,
+    lengths: Vec<f32>,
+    offset: egui::Vec2,
+}
+
 /// State of the save list. Replacing it with the default rescans the folders.
 pub struct SaveList {
     pub env: SaveEnv,
     columns: Option<Vec<Column>>,
-    sas1: Option<Result<Box<Sas1State>, String>>,
-    sas2: Option<Result<Box<PlayerPreview>, String>>,
-    portraits: HashMap<PathBuf, Option<egui::TextureHandle>>,
+    baked: Option<Receiver<(PathBuf, Portrait)>>,
+    portraits: HashMap<PathBuf, Animation>,
 }
 
 impl Default for SaveList {
@@ -37,8 +54,7 @@ impl Default for SaveList {
         Self {
             env: SaveEnv::system(),
             columns: None,
-            sas1: None,
-            sas2: None,
+            baked: None,
             portraits: HashMap::new(),
         }
     }
@@ -48,10 +64,124 @@ impl SaveList {
     /// Read the folders again on the next frame.
     pub fn rescan(&mut self) {
         self.columns = None;
-        self.sas1 = None;
-        self.sas2 = None;
+        self.baked = None;
         self.portraits.clear();
     }
+
+    /// Upload the portraits the worker finished since the last frame.
+    fn receive(&mut self, ctx: &egui::Context) {
+        let Some(baked) = &self.baked else {
+            return;
+        };
+        loop {
+            match baked.try_recv() {
+                Ok((path, portrait)) => {
+                    let name = path.display().to_string();
+                    let lengths = portrait.frames.iter().map(|frame| frame.seconds).collect();
+                    let frames = portrait
+                        .frames
+                        .into_iter()
+                        .map(|frame| {
+                            let size =
+                                [frame.image.width() as usize, frame.image.height() as usize];
+                            let image =
+                                egui::ColorImage::from_rgba_unmultiplied(size, &frame.image);
+                            ctx.load_texture(&name, image, egui::TextureOptions::LINEAR)
+                        })
+                        .collect();
+                    let offset = egui::vec2(portrait.offset.0 as f32, portrait.offset.1 as f32);
+                    self.portraits.insert(
+                        path,
+                        Animation {
+                            frames,
+                            lengths,
+                            offset,
+                        },
+                    );
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    ctx.request_repaint_after(std::time::Duration::from_millis(100));
+                    return;
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => break,
+            }
+        }
+        self.baked = None;
+    }
+}
+
+/// The lines beside the portrait.
+fn show_details(ui: &mut egui::Ui, summary: &Summary, modified: SystemTime) {
+    ui.spacing_mut().item_spacing.y = 4.0;
+    ui.strong(&summary.name);
+    ui.horizontal(|ui| {
+        ui.label(format!("Level {}", summary.level));
+        if summary.ng > 0 {
+            let color = ui.visuals().warn_fg_color;
+            let text = format!("(NG+{})", summary.ng);
+            ui.label(egui::RichText::new(text).strong().color(color));
+        }
+    });
+    ui.label(format!(
+        "{} salt, {} {}",
+        summary.salt, summary.money, summary.money_name
+    ));
+    ui.label(format!("Playtime: {}", humanize(summary.seconds)));
+    ui.label(format!(
+        "Saved: {} | {}",
+        ago(modified, SystemTime::now()),
+        date(modified)
+    ));
+    if let Some(mode) = summary.mode {
+        ui.label(mode);
+    }
+}
+
+/// Bake the portraits on a worker thread. It stops once the list no longer listens.
+fn bake(
+    saves: Vec<(PathBuf, Looks)>,
+    sas1_path: Option<PathBuf>,
+    sas2_path: Option<PathBuf>,
+    ctx: egui::Context,
+) -> Receiver<(PathBuf, Portrait)> {
+    let (sender, receiver) = channel();
+    std::thread::spawn(move || {
+        let mut sas1 = None;
+        let mut sas2 = None;
+        for (path, looks) in saves {
+            // A panic on one odd save must not take the other portraits with it.
+            let portrait =
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match &looks {
+                    Looks::Sas1(save) => sas1
+                        .get_or_insert_with(|| {
+                            let game = sas1_path.as_deref().ok_or("Game folder not set")?;
+                            Sas1Portraits::load(game)
+                        })
+                        .as_mut()
+                        .map_err(|error: &mut String| error.clone())
+                        .and_then(|renderer| renderer.render(save)),
+                    Looks::Sas2(save) => sas2
+                        .get_or_insert_with(|| {
+                            let game = sas2_path.as_deref().ok_or("Game folder not set")?;
+                            Sas2Portraits::load(game)
+                        })
+                        .as_mut()
+                        .map_err(|error: &mut String| error.clone())
+                        .and_then(|renderer| renderer.render(save)),
+                }));
+            match portrait {
+                Ok(Ok(portrait)) => {
+                    if sender.send((path, portrait)).is_err() {
+                        return;
+                    }
+                    ctx.request_repaint();
+                }
+                Ok(Err(error)) => eprintln!("No portrait for {}: {error}", path.display()),
+                Err(_) => eprintln!("No portrait for {}", path.display()),
+            }
+        }
+    });
+    receiver
 }
 
 impl SaveEditor {
@@ -95,12 +225,12 @@ impl SaveEditor {
         self.save_list.rescan();
     }
 
-    fn scan_saves(&mut self) {
+    fn scan_saves(&mut self, ctx: &egui::Context) {
         if self.save_list.columns.is_some() {
             return;
         }
         let env = &self.save_list.env;
-        let columns = GAMES
+        let columns: Vec<Column> = GAMES
             .map(|game| {
                 let folder = resolve(&self.config, game, env);
                 let cards = match &folder {
@@ -114,68 +244,26 @@ impl SaveEditor {
                 }
             })
             .into();
+        let saves = columns
+            .iter()
+            .flat_map(|column| &column.cards)
+            .filter_map(|card| {
+                let summary = card.summary.as_ref().ok()?;
+                Some((card.path.clone(), summary.looks.clone()))
+            })
+            .collect();
+        self.save_list.baked = Some(bake(
+            saves,
+            self.config.sas1_game_path.clone(),
+            self.config.sas2_game_path.clone(),
+            ctx.clone(),
+        ));
         self.save_list.columns = Some(columns);
     }
 
-    /// Draw at most one missing portrait per frame, so the list never freezes while loading.
-    fn build_portrait(&mut self, ctx: &egui::Context) {
-        let list = &mut self.save_list;
-        let Some((path, looks)) = list
-            .columns
-            .iter()
-            .flatten()
-            .flat_map(|column| &column.cards)
-            .find_map(|card| {
-                let looks = &card.summary.as_ref().ok()?.looks;
-                (!list.portraits.contains_key(&card.path))
-                    .then(|| (card.path.clone(), looks.clone()))
-            })
-        else {
-            return;
-        };
-        let texture = match looks {
-            Looks::Sas1(cosmetics) => {
-                let game_path = self.config.sas1_game_path.as_deref();
-                let state = list.sas1.get_or_insert_with(|| {
-                    let mut state = Box::new(Sas1State::default());
-                    let game_path = game_path.ok_or("Game folder not set")?;
-                    state.load_catalogs(game_path, true)?;
-                    Ok(state)
-                });
-                state.as_mut().ok().and_then(|state| {
-                    let fields = [
-                        cosmetics.skin_idx,
-                        cosmetics.skin_class,
-                        cosmetics.hair,
-                        cosmetics.hair_color,
-                        cosmetics.beard,
-                        cosmetics.beard_color,
-                        cosmetics.eye_color,
-                    ];
-                    state.player_tile_texture(ctx, fields, Sas1PreviewView::Full, 0)
-                })
-            }
-            Looks::Sas2(selection) => {
-                let game_path = self.config.sas2_game_path.as_deref();
-                let preview = list.sas2.get_or_insert_with(|| {
-                    let game_path = game_path.ok_or("Game folder not set")?;
-                    let monsters = crate::catalog::load_monster_catalog(game_path).ok();
-                    let candidates = player_char_def_candidates(monsters.as_ref());
-                    PlayerPreview::load(game_path, &candidates).map(Box::new)
-                });
-                preview
-                    .as_mut()
-                    .ok()
-                    .and_then(|preview| preview.texture(ctx, &selection, PreviewView::Full))
-            }
-        };
-        list.portraits.insert(path, texture);
-        ctx.request_repaint();
-    }
-
     pub(super) fn show_save_list(&mut self, ui: &mut egui::Ui) {
-        self.scan_saves();
-        self.build_portrait(ui.ctx());
+        self.scan_saves(ui.ctx());
+        self.save_list.receive(ui.ctx());
         ui.horizontal(|ui| {
             if ui.button("Open Save File").clicked() {
                 self.load_requested = true;
@@ -250,33 +338,9 @@ impl SaveEditor {
         let inner = egui::Frame::group(ui.style()).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
-                let portrait = self.save_list.portraits.get(&card.path).cloned().flatten();
-                crate::tabs::cosmetics::tile_image(ui, &portrait, PORTRAIT);
+                self.show_portrait(ui, card, &file);
                 ui.vertical(|ui| match &card.summary {
-                    Ok(summary) => {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.strong(&summary.name);
-                            ui.label(format!("| Level {}", summary.level));
-                            if summary.ng > 0 {
-                                let color = ui.visuals().warn_fg_color;
-                                let text = format!("NG+{}", summary.ng);
-                                ui.label(egui::RichText::new(text).strong().color(color));
-                            }
-                            if let Some(mode) = summary.mode {
-                                ui.label(format!("| {mode}"));
-                            }
-                        });
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label(format!(
-                                "{} | {} salt | {} {} | {}",
-                                date(card.modified),
-                                summary.salt,
-                                summary.money,
-                                summary.money_name,
-                                humanize(summary.seconds),
-                            ));
-                        });
-                    }
+                    Ok(summary) => show_details(ui, summary, card.modified),
                     Err(error) => {
                         ui.strong(&file);
                         ui.colored_label(ui.visuals().error_fg_color, error);
@@ -289,7 +353,58 @@ impl SaveEditor {
             ui.id().with(("save_card", &card.path)),
             egui::Sense::click(),
         )
-        .on_hover_text(file)
+    }
+
+    /// The animated character with the slot number at the top left and the file name at the bottom right.
+    fn show_portrait(&self, ui: &mut egui::Ui, card: &SaveCard, file: &str) {
+        let (rect, _) = ui.allocate_exact_size(PORTRAIT, egui::Sense::hover());
+        if !ui.is_rect_visible(rect) {
+            return;
+        }
+        let visuals = ui.visuals();
+        let painter = ui.painter_at(rect);
+        painter.rect_filled(rect, 2.0, visuals.extreme_bg_color);
+        let view = card
+            .summary
+            .as_ref()
+            .ok()
+            .map(|summary| view(&summary.looks));
+        if let (Some(animation), Some(view)) = (self.save_list.portraits.get(&card.path), view) {
+            let time = ui.input(|input| input.time);
+            let (index, left) = frame_at(&animation.lengths, time);
+            if let Some(texture) = animation.frames.get(index) {
+                let scale = (rect.width() / view.width()).min(rect.height() / view.height());
+                let feet = rect.center_bottom() - egui::vec2(0.0, view.max.y * scale);
+                let corner = animation.offset - egui::vec2(ORIGIN.0, ORIGIN.1);
+                let area =
+                    egui::Rect::from_min_size(feet + corner * scale, texture.size_vec2() * scale);
+                let uv = egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0));
+                painter.image(texture.id(), area, uv, egui::Color32::WHITE);
+            }
+            if left.is_finite() {
+                ui.ctx()
+                    .request_repaint_after(std::time::Duration::from_secs_f32(left.max(0.01)));
+            }
+        }
+        let font = egui::TextStyle::Small.resolve(ui.style());
+        let inside = rect.shrink(4.0);
+        if let Some(number) = slot(&card.path) {
+            let size = egui::TextStyle::Heading.resolve(ui.style());
+            painter.text(
+                inside.left_top(),
+                egui::Align2::LEFT_TOP,
+                number,
+                size,
+                visuals.strong_text_color(),
+            );
+        }
+        painter.text(
+            inside.right_bottom(),
+            egui::Align2::RIGHT_BOTTOM,
+            file,
+            font,
+            visuals.weak_text_color(),
+        );
     }
 
     /// The Proton or native question and the confirmation before closing a save.

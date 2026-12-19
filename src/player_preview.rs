@@ -203,10 +203,10 @@ struct Composition {
 
 /// Loads and composes player previews. One instance lives on the editor while a game folder is set.
 pub struct PlayerPreview {
-    game_path: PathBuf,
-    flag_defs: SubFlagDefCatalog,
-    master: MasterTextures,
-    char_def: CharDef,
+    pub(crate) game_path: PathBuf,
+    pub(crate) flag_defs: SubFlagDefCatalog,
+    pub(crate) master: MasterTextures,
+    pub(crate) char_def: CharDef,
     /// Decoded texture sheets, keyed by texture name.
     sheets: HashMap<String, RgbaImage>,
     /// Composed images, keyed by (selection, view).
@@ -681,7 +681,7 @@ fn clothes_cell_for(cells: &[Option<XSpriteRaw>], body_cell: usize) -> Option<us
     })
 }
 
-fn color_triplet(
+pub(crate) fn color_triplet(
     c: &sas_parser::cosmetics::color::CosmeticColor,
     hazeburnt: bool,
 ) -> (f32, f32, f32) {
