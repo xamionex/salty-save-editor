@@ -192,3 +192,50 @@ fn ages_use_the_largest_unit() {
     assert_eq!(age(3 * 86_400), "3 days ago");
     assert_eq!(age(800 * 86_400), "2 years ago");
 }
+
+#[test]
+fn every_save_adds_a_backup_and_keeps_the_older_ones() {
+    let sas1 = common::sas1_save().to_bytes().unwrap();
+    let sas2 = common::sas2_save().to_bytes().unwrap();
+    for (name, original) in [("backup1", sas1), ("backup2", sas2)] {
+        let temp = Temp::new(name);
+        let path = temp.0.join("dat0.slv");
+        write(&path, &original);
+        // The older name style counts, other files and other slots do not.
+        write(&temp.0.join("dat0.6.bak"), b"old");
+        write(&temp.0.join("dat0.slv.max.starter.bak"), b"mine");
+        write(&temp.0.join("dat01.slv.40.bak"), b"other");
+
+        let mut app = SaveEditor::with_config(SaveEditorConfig::default());
+        app.open_path(path.clone());
+        for _ in 0..3 {
+            app.save_file();
+            assert_eq!(app.error_message, None);
+        }
+        assert_eq!(fs::read(temp.0.join("dat0.slv.7.bak")).unwrap(), original);
+        assert!(temp.0.join("dat0.slv.8.bak").exists());
+        assert!(temp.0.join("dat0.slv.9.bak").exists());
+        assert_eq!(fs::read(temp.0.join("dat0.6.bak")).unwrap(), b"old");
+    }
+}
+
+#[test]
+fn a_failed_backup_leaves_the_save_untouched() {
+    let sas1 = common::sas1_save().to_bytes().unwrap();
+    let sas2 = common::sas2_save().to_bytes().unwrap();
+    for (name, original) in [("failed1", sas1), ("failed2", sas2)] {
+        let temp = Temp::new(name);
+        let path = temp.0.join("dat0.slv");
+        write(&path, &original);
+        let mut app = SaveEditor::with_config(SaveEditorConfig::default());
+        app.open_path(path.clone());
+        assert!(app.has_save());
+
+        // The highest number is taken, so no backup can be made.
+        write(&temp.0.join(format!("dat0.slv.{}.bak", u32::MAX)), b"x");
+        write(&path, b"changed on disk");
+        app.save_file();
+        assert!(app.error_message.unwrap().contains("not written"));
+        assert_eq!(fs::read(&path).unwrap(), b"changed on disk");
+    }
+}

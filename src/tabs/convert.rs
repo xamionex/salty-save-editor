@@ -40,19 +40,8 @@ fn pick_converted_save_path(
 
 /// Write converted bytes to `path`, creating a numbered backup first if `path` already exists.
 fn write_converted_file(path: &Path, data: &[u8]) -> Result<Option<PathBuf>, String> {
-    let backup = if path.exists() {
-        match SaveEditor::create_backup(path) {
-            Some(backup) => Some(backup),
-            None => {
-                return Err(format!(
-                    "Failed to create a backup of {}; conversion was cancelled",
-                    path.display()
-                ));
-            }
-        }
-    } else {
-        None
-    };
+    let backup = SaveEditor::create_backup(path)
+        .map_err(|error| format!("{error}. The conversion was cancelled."))?;
     fs::write(path, data).map_err(|e| format!("Failed to write {}: {e}", path.display()))?;
     Ok(backup)
 }
