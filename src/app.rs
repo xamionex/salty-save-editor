@@ -179,20 +179,8 @@ pub struct SaveEditor {
     pub config_save_timer: f32,
 }
 
-/// The number in `<stem>.slv.<n>.bak`, or in `<stem>.<n>.bak` as older versions named backups.
-/// Case is ignored because Windows file names ignore it too.
-fn backup_index(name: &str, stem: &str) -> Option<u32> {
-    let name = name.to_lowercase();
-    let numbered = name
-        .strip_prefix(&stem.to_lowercase())?
-        .strip_prefix('.')?
-        .strip_suffix(".bak")?;
-    numbered
-        .strip_prefix("slv.")
-        .unwrap_or(numbered)
-        .parse()
-        .ok()
-}
+/// Backups of saves in a `savedata` folder go to this folder next to it.
+const BACKUP_FOLDER: &str = "Save editor backups";
 
 impl SaveEditor {
     /// Construct the app with a pre-loaded config (used by main.rs so window position/state can be applied before the window opens).
@@ -600,45 +588,9 @@ impl SaveEditor {
         }
     }
 
-    /// Create a numbered backup of `original_path` (e.g. `file.slv.3.bak`) without replacing an older one.
-    /// Returns `None` when there is no file to back up yet.
+    /// Create a numbered backup of `original_path`, or nothing when there is no file yet.
     pub(crate) fn create_backup(original_path: &Path) -> Result<Option<PathBuf>, String> {
-        if !original_path.exists() {
-            return Ok(None);
-        }
-        let failed = |reason: String| {
-            format!(
-                "Failed to create a backup of {}: {reason}",
-                original_path.display()
-            )
-        };
-
-        let file_stem = original_path
-            .file_stem()
-            .ok_or_else(|| failed("the path has no file name".into()))?
-            .to_string_lossy();
-        // The parent of a bare file name is empty, which cannot be listed.
-        let parent = original_path
-            .parent()
-            .filter(|parent| !parent.as_os_str().is_empty())
-            .unwrap_or(Path::new("."));
-
-        let mut max_idx = 0u32;
-        for entry in fs::read_dir(parent)
-            .map_err(|e| failed(e.to_string()))?
-            .flatten()
-        {
-            if let Some(idx) = backup_index(&entry.file_name().to_string_lossy(), &file_stem) {
-                max_idx = max_idx.max(idx);
-            }
-        }
-        let next_idx = max_idx
-            .checked_add(1)
-            .ok_or_else(|| failed("no backup number is left".into()))?;
-
-        let backup_path = parent.join(format!("{file_stem}.slv.{next_idx}.bak"));
-        fs::copy(original_path, &backup_path).map_err(|e| failed(e.to_string()))?;
-        Ok(Some(backup_path))
+        crate::backup::create(original_path, BACKUP_FOLDER)
     }
 
     /// Open the XNB file picker and populate `export_picker`.

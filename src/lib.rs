@@ -1,6 +1,7 @@
 pub mod app;
 pub mod artifact;
 pub mod atlas;
+pub mod backup;
 pub mod beasts;
 pub mod catalog;
 pub mod config;

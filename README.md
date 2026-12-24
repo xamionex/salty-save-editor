@@ -44,7 +44,7 @@ answer or set a save folder yourself.
   Current Save" requires confirmation and only changes the in-memory save until File -> Save
   writes it (which also creates a numbered backup).
 - JSON export for SaS1 saves.
-- Automatic numbered save backups before writing.
+- Automatic numbered save backups before writing. Saves in a `savedata` folder are backed up to `Save editor backups` next to it, because Steam Cloud syncs at most 50 files for Salt and Sacrifice and counts everything in `savedata`. Other saves get the backup beside them.
 
 ## Salt and Sacrifice
 
