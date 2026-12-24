@@ -17,6 +17,7 @@ pub mod save_summary;
 pub mod skills;
 pub mod tabs;
 pub mod theme;
+pub mod update;
 
 use crate::app::SaveEditor;
 use crate::config::SaveEditorConfig;

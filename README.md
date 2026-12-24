@@ -72,6 +72,7 @@ backup).
 - Set a separate game folder for each game. SaS1 uses `sas1_game_path`, SaS2 uses `sas2_game_path`.
 - XNB export picker for any `Content` asset.
 - Window position and state persistence.
+- Optional check for a newer version on start. The editor asks first, and Settings -> Configure can change the answer.
 
 ## Build
 

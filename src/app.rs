@@ -24,6 +24,7 @@ use std::sync::atomic::Ordering;
 mod game_menu;
 mod save_list;
 mod settings;
+mod updates;
 pub use save_list::SaveList;
 pub use settings::SettingsTab;
 
@@ -148,6 +149,8 @@ pub struct SaveEditor {
     pub save_list: SaveList,
     /// Asking before the open save is closed.
     pub confirm_close: bool,
+
+    updates: updates::Updates,
 
     pub settings_open: bool,
     pub settings_tab: SettingsTab,
@@ -288,6 +291,8 @@ impl SaveEditor {
 
             save_list: SaveList::default(),
             confirm_close: false,
+
+            updates: Default::default(),
 
             settings_open: false,
             settings_tab: SettingsTab::default(),
@@ -899,11 +904,13 @@ impl eframe::App for SaveEditor {
                     }
                 });
                 ui.menu_button("Game Paths", |ui| self.game_paths_menu(ui));
+                self.update_button(ui);
             });
 
             self.show_settings_window(ui.ctx());
             self.show_theme_window(ui.ctx());
             self.show_save_dialogs(ui.ctx());
+            self.check_for_updates(ui.ctx());
 
             // Game folder status line for the game that is currently open.
             if self.active_game == Some(Game::Sas1) {

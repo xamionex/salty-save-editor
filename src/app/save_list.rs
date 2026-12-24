@@ -446,6 +446,10 @@ impl SaveEditor {
 
     /// The Proton or native question and the confirmation before closing a save.
     pub(super) fn show_save_dialogs(&mut self, ctx: &egui::Context) {
+        // One question at a time, the one about updates comes first.
+        if self.config.check_updates.is_none() {
+            return;
+        }
         if self.confirm_close {
             let mut answer = None;
             egui::Modal::new(egui::Id::new("close_save_modal")).show(ctx, |ui| {

@@ -134,6 +134,8 @@ impl SaveEditor {
                 "XWayland is not available. Disable Force XWayland or install XWayland.",
             );
         }
+        ui.add_space(8.0);
+        self.update_setting(ui);
     }
 
     fn display_settings(&mut self, ui: &mut egui::Ui) {

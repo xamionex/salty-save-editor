@@ -172,6 +172,10 @@ pub struct SaveEditorConfig {
     /// Custom UI theme (Settings -> UI Theme). None = follow the system / egui default theme.
     #[serde(default)]
     pub theme: Option<crate::theme::Theme>,
+
+    /// Ask GitHub for a newer version on start. None = the user was not asked yet.
+    #[serde(default)]
+    pub check_updates: Option<bool>,
 }
 
 pub fn default_true() -> bool {
@@ -250,6 +254,7 @@ impl Default for SaveEditorConfig {
             artifact_result_group_by: crate::artifact::ResultGroupBy::None,
             always_load_all_results: false,
             theme: None,
+            check_updates: None,
         }
     }
 }
