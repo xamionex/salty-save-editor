@@ -221,3 +221,25 @@ pub fn resolve(config: &SaveEditorConfig, game: Game, env: &SaveEnv) -> Resolved
         (None, None) => Resolved::Missing,
     }
 }
+
+/// Where the open dialog starts: next to the open save, or in the save folder with the newest save of either game.
+pub fn start_dir(
+    config: &SaveEditorConfig,
+    env: &SaveEnv,
+    open_save: Option<&Path>,
+) -> Option<PathBuf> {
+    // Dialogs need an absolute folder, and a save given on the command line can be relative.
+    let beside_open = open_save
+        .and_then(|path| std::path::absolute(path).ok())
+        .and_then(|path| path.parent().map(Path::to_path_buf))
+        .filter(|dir| dir.is_dir());
+    beside_open.or_else(|| {
+        [Game::Sas1, Game::Sas2]
+            .into_iter()
+            .filter_map(|game| match resolve(config, game, env) {
+                Resolved::Folder(dir) if dir.is_dir() => Some(dir),
+                _ => None,
+            })
+            .max_by_key(|dir| save_files(dir).iter().map(|path| modified(path)).max())
+    })
+}

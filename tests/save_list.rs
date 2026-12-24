@@ -4,7 +4,7 @@ mod common;
 
 use salty_save_editor::app::SaveEditor;
 use salty_save_editor::config::SaveEditorConfig;
-use salty_save_editor::save_folders::{Resolved, SaveEnv, SaveSource, detect, resolve};
+use salty_save_editor::save_folders::{Resolved, SaveEnv, SaveSource, detect, resolve, start_dir};
 use salty_save_editor::save_summary::{ago, humanize, read_cards, slot};
 use sas_parser::Game;
 use std::fs;
@@ -133,6 +133,42 @@ fn a_card_opens_and_closing_returns_to_the_list() {
     app.close_save();
     assert!(!app.has_save());
     assert_eq!(app.file_path, None);
+}
+
+#[test]
+fn open_dialog_starts_beside_the_open_save_or_the_newest_one() {
+    let temp = Temp::new("start");
+    let env = temp.env();
+    let (sas1, sas2) = (temp.0.join("sas1"), temp.0.join("sas2"));
+    let mut config = SaveEditorConfig {
+        sas1_save_dir: Some(sas1.clone()),
+        sas2_save_dir: Some(sas2.clone()),
+        ..Default::default()
+    };
+    assert_eq!(start_dir(&config, &env, None), None);
+
+    write(&sas1.join("dat0.slv"), b"x");
+    write(&sas2.join("dat0.slv"), b"x");
+    let now = std::time::SystemTime::now();
+    let age = |dir: &Path, seconds| {
+        let file = fs::File::options()
+            .write(true)
+            .open(dir.join("dat0.slv"))
+            .unwrap();
+        file.set_modified(now - std::time::Duration::from_secs(seconds))
+            .unwrap();
+    };
+    age(&sas1, 10);
+    age(&sas2, 100);
+    assert_eq!(start_dir(&config, &env, None), Some(sas1.clone()));
+    age(&sas1, 1000);
+    assert_eq!(start_dir(&config, &env, None), Some(sas2.clone()));
+    let open = sas1.join("dat0.slv");
+    assert_eq!(start_dir(&config, &env, Some(&open)), Some(sas1.clone()));
+
+    // A picked folder that no longer exists is skipped.
+    config.sas2_save_dir = Some(temp.0.join("gone"));
+    assert_eq!(start_dir(&config, &env, None), Some(sas1));
 }
 
 #[test]

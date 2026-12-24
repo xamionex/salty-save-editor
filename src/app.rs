@@ -432,7 +432,15 @@ impl SaveEditor {
     }
 
     pub fn open_file(&mut self) {
-        if let Some(path) = FileDialog::new().pick_file() {
+        let mut dialog = FileDialog::new();
+        if let Some(dir) = crate::save_folders::start_dir(
+            &self.config,
+            &self.save_list.env,
+            self.file_path.as_deref(),
+        ) {
+            dialog = dialog.set_directory(dir);
+        }
+        if let Some(path) = dialog.pick_file() {
             self.open_path(path);
         }
     }
