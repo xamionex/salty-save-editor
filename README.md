@@ -1,24 +1,12 @@
-# sas-save-editor
+# salty-save-editor
 
 Save editor for Salt and Sanctuary and Salt and Sacrifice.
 
-
-## Editions
-
-Two binaries are built from the same code:
-
-- `sas1-save-editor` for Salt and Sanctuary
-- `sas2-save-editor` for Salt and Sacrifice
-
-The edition picks the default game and its own config folder. Both editions can open either game:
-`sas1-save-editor` starts on Salt and Sanctuary and `sas2-save-editor` starts on Salt and Sacrifice.
-Opening a save from the other game switches to that game and uses its own game folder. Each game
-has its own folder in the config:
-
-    ~/.config/sas1-save-editor/config.json
-    ~/.config/sas2-save-editor/config.json
+One program, `salty-save-editor`, edits the saves of both games. The game is detected from the save
+header, and the tabs follow it. SaS1 saves start with magic `29`; SaS2 saves are versioned and hashed.
 
 Use the Game Paths menu to set either game folder. The current path is shown under each button.
+The settings are in `~/.config/salty-save-editor/config.json`.
 
 With no save open, the editor lists the saves of both games, and File -> All Saves returns there.
 Each card shows the character in the saved gear with the idle animation of the game's own load
@@ -27,18 +15,6 @@ hides them.
 Save folders are detected, including Proton prefixes in every Steam library on Linux. If Salt and
 Sanctuary has both native and Proton saves you are asked which to use. Game Paths can change that
 answer or set a save folder yourself.
-The two configs are independent. The old shared config is copied into the edition config on first
-run.
-
-Release packages are split the same way:
-
-    out/sas1-save-editor-linux.zip
-    out/sas1-save-editor-windows.zip
-    out/sas2-save-editor-linux.zip
-    out/sas2-save-editor-windows.zip
-
-The game is detected from the save header. SaS1 saves start with magic `29`; SaS2 saves are
-versioned and hashed. Game-specific tabs appear automatically.
 
 ## Salt and Sanctuary
 
@@ -105,20 +81,22 @@ For Linux and Windows release zips:
 
     ./build_and_zip.sh
 
+They are written to `out/` as `salty-save-editor-linux.zip` and `salty-save-editor-windows.zip`.
+
 The `Cargo.toml` uses git dependencies on `sas-parser` and `sas-ui` with local `[patch]`
 blocks pointing at `../sas-parser` and `../sas-ui` for development. Comment out the patches
 when building a standalone checkout.
 
 ## Run
 
-    ./target/release/sas1-save-editor [path/to/save]
-    ./target/release/sas2-save-editor --save path/to/save
+    ./target/release/salty-save-editor [path/to/save]
+    ./target/release/salty-save-editor --save path/to/save
 
 CLI options:
 
 - `--save <path>` opens the given save at startup. A positional save path is also accepted.
 - `--game-folder <path>` uses that game folder for this run without saving it to the config.
-- `--test` opens the first save found in the edition's default save folder.
+- `--test` opens the first save found in the default save folders, Salt and Sacrifice first.
 - `--hide-lootdef-logging` and `--hide-monster-logging` silence catalog parse logs.
 - `--help` prints usage.
 

@@ -1,25 +1,21 @@
-//! Finds the default save folder for an edition, used by the `--test` startup flag.
+//! Finds the default save folders of both games, used by the `--test` startup flag.
 //!
 //! The candidates are the platform folders the games write to. The Proton prefix symlinks
 //! `Documents` to the Linux home folder, so Salt and Sacrifice saves are found through the
 //! regular documents directory instead of scanning Steam libraries.
 
 use directories::{BaseDirs, UserDirs};
-use sas_parser::Edition;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// Candidate save folders for the edition, in priority order.
-pub fn candidate_dirs(edition: Edition) -> Vec<PathBuf> {
-    match edition {
-        Edition::Sas1 => sas1_dirs(),
-        Edition::Sas2 => sas2_dirs(),
-    }
+/// Candidate save folders in priority order, Salt and Sacrifice first.
+pub fn candidate_dirs() -> Vec<PathBuf> {
+    [sas2_dirs(), sas1_dirs()].concat()
 }
 
-/// Load the first save from the edition's default folders.
-pub fn find_first_save(edition: Edition) -> Option<PathBuf> {
-    find_first_save_in(&candidate_dirs(edition))
+/// The first save in the default folders.
+pub fn find_first_save() -> Option<PathBuf> {
+    find_first_save_in(&candidate_dirs())
 }
 
 /// Load the first save from the given folders, stopping at the first one that has a save.
@@ -163,8 +159,8 @@ mod tests {
 
     #[test]
     fn candidate_dirs_use_the_platform_save_folders() {
-        let sas1 = candidate_dirs(Edition::Sas1);
-        let sas2 = candidate_dirs(Edition::Sas2);
+        let sas1 = sas1_dirs();
+        let sas2 = sas2_dirs();
 
         #[cfg(target_os = "windows")]
         {

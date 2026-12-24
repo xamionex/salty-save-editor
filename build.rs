@@ -6,6 +6,6 @@ fn main() {
         res.set("FileDescription", "Salt and Sanctuary Save Editor");
         res.set("CompanyName", "xamionex");
         res.set("LegalCopyright", "(c) 2026 xamionex");
-        res.set("OriginalFilename", "sas-save-editor.exe");
+        res.set("OriginalFilename", "salty-save-editor.exe");
     }
 }

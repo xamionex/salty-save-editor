@@ -6,7 +6,7 @@ use salty_save_editor::app::SaveEditor;
 use salty_save_editor::config::SaveEditorConfig;
 use salty_save_editor::save_folders::{Resolved, SaveEnv, SaveSource, detect, resolve};
 use salty_save_editor::save_summary::{ago, humanize, read_cards, slot};
-use sas_parser::{Edition, Game};
+use sas_parser::Game;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -125,7 +125,7 @@ fn a_card_opens_and_closing_returns_to_the_list() {
         sas2_save_dir: Some(temp.0.clone()),
         ..Default::default()
     };
-    let mut app = SaveEditor::with_config(config, Edition::Sas2);
+    let mut app = SaveEditor::with_config(config);
     app.save_list.env = temp.env();
     assert!(!app.has_save());
     app.open_path(path);

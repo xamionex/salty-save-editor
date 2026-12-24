@@ -16,7 +16,7 @@ use sas_parser::loot_catalog::LootCatalog;
 use sas_parser::monster_catalog::MonsterCatalog;
 use sas_parser::sas1;
 use sas_parser::skilltree::SkillTreeCatalog;
-use sas_parser::{Edition, Game, GameSave, SaveData};
+use sas_parser::{Game, GameSave, SaveData};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
@@ -28,7 +28,6 @@ pub use save_list::SaveList;
 pub use settings::SettingsTab;
 
 pub struct SaveEditor {
-    pub edition: Edition,
     pub load_requested: bool,
     pub active_game: Option<Game>,
     pub sas1_slot: Option<sas1::SaveSlot>,
@@ -179,7 +178,7 @@ pub struct SaveEditor {
 
 impl SaveEditor {
     /// Construct the app with a pre-loaded config (used by main.rs so window position/state can be applied before the window opens).
-    pub fn with_config(config: SaveEditorConfig, edition: Edition) -> Self {
+    pub fn with_config(config: SaveEditorConfig) -> Self {
         // Snapshot the remembered artifact search settings before config is moved into the app.
         let (
             remember_scope,
@@ -213,9 +212,8 @@ impl SaveEditor {
         let theme_customized = config.theme.is_some();
         let theme = config.theme.clone().unwrap_or_default();
         let mut app = Self {
-            edition,
             load_requested: false,
-            active_game: Some(edition.default_game()),
+            active_game: Some(Game::Sas2),
             sas1_slot: None,
             sas1: crate::sas1_ui::Sas1State::default(),
             save_data: None,
@@ -311,12 +309,10 @@ impl SaveEditor {
             config_save_timer: 0.0,
         };
 
-        // Load catalogs immediately if we already have the default game's folder stored.
+        // Load the Salt and Sacrifice catalogs right away if its folder is stored.
         // The SaS1 side loads lazily on its first frame because it needs the save's enhanced flag.
-        if edition == Edition::Sas2 {
-            if let Some(game_path) = &app.config.sas2_game_path.clone() {
-                app.load_catalogs(game_path);
-            }
+        if let Some(game_path) = &app.config.sas2_game_path.clone() {
+            app.load_catalogs(game_path);
         }
 
         app
@@ -325,8 +321,7 @@ impl SaveEditor {
 
 impl Default for SaveEditor {
     fn default() -> Self {
-        let edition = Edition::Sas2;
-        Self::with_config(SaveEditorConfig::load(edition), edition)
+        Self::with_config(SaveEditorConfig::load())
     }
 }
 
@@ -414,7 +409,7 @@ impl SaveEditor {
             return;
         }
         self.config.sas2_game_path = Some(path.clone());
-        self.config.save(self.edition);
+        self.config.save();
         if self.file_path.is_none() {
             self.active_game = Some(Game::Sas2);
         }
@@ -741,7 +736,7 @@ impl SaveEditor {
             self.config_save_timer -= ctx.input(|i| i.stable_dt);
 
             if self.config_save_timer <= 0.01 {
-                self.config.save(self.edition);
+                self.config.save();
                 eprintln!("Config saved.");
                 self.config_save_timer = 0.0;
             }

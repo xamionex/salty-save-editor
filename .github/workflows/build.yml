@@ -54,49 +54,32 @@ jobs:
         with:
           tool: cargo-zigbuild
 
-      - name: Build sas1 edition (Linux)
+      - name: Build (Linux)
         if: matrix.platform == 'linux'
-        run: cargo zigbuild --release --target ${{ matrix.zig_target }} --bin sas1-save-editor
+        run: cargo zigbuild --release --target ${{ matrix.zig_target }} --bin salty-save-editor
 
-      - name: Build sas2 edition (Linux)
-        if: matrix.platform == 'linux'
-        run: cargo zigbuild --release --target ${{ matrix.zig_target }} --bin sas2-save-editor
-
-      - name: Build sas1 edition (Windows/macOS)
+      - name: Build (Windows/macOS)
         if: matrix.platform != 'linux'
-        run: cargo build --release --target ${{ matrix.target }} --bin sas1-save-editor
+        run: cargo build --release --target ${{ matrix.target }} --bin salty-save-editor
 
-      - name: Build sas2 edition (Windows/macOS)
-        if: matrix.platform != 'linux'
-        run: cargo build --release --target ${{ matrix.target }} --bin sas2-save-editor
-
-      - name: Strip binaries
+      - name: Strip binary
         if: matrix.platform != 'windows'
-        run: |
-          strip "target/${{ matrix.target }}/release/sas1-save-editor"
-          strip "target/${{ matrix.target }}/release/sas2-save-editor"
+        run: strip "target/${{ matrix.target }}/release/salty-save-editor"
 
-      - name: Package edition ZIPs (Ultra Compression)
+      - name: Package ZIP (Ultra Compression)
         shell: pwsh
         run: |
           $platform = "${{ matrix.platform }}"
           $exe = if ($platform -eq "windows") { ".exe" } else { "" }
           $root = (Get-Location).Path
 
-          foreach ($edition in @("sas1", "sas2")) {
-            $binName = "$edition-save-editor"
-            $binPath = "target/${{ matrix.target }}/release/$binName$exe"
-            $zipName = "$binName-$platform.zip"
-            $stage = "staging/$edition"
+          New-Item -ItemType Directory -Force -Path staging | Out-Null
+          Copy-Item "target/${{ matrix.target }}/release/salty-save-editor$exe" -Destination staging
 
-            New-Item -ItemType Directory -Force -Path $stage | Out-Null
-            Copy-Item $binPath -Destination $stage
-
-            Push-Location $stage
-            # 7z creates a standard ZIP that anyone can open without 7-Zip installed
-            7z a -tzip -mx=9 -mpass=15 (Join-Path $root $zipName) * | Out-Null
-            Pop-Location
-          }
+          Push-Location staging
+          # 7z creates a standard ZIP that anyone can open without 7-Zip installed
+          7z a -tzip -mx=9 -mpass=15 (Join-Path $root "salty-save-editor-$platform.zip") * | Out-Null
+          Pop-Location
 
       - name: Upload Artifacts
         uses: actions/upload-artifact@v7

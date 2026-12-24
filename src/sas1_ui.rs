@@ -565,7 +565,7 @@ impl SaveEditor {
             return;
         }
         self.config.sas1_game_path = Some(folder.clone());
-        self.config.save(self.edition);
+        self.config.save();
         if self.file_path.is_none() {
             self.active_game = Some(Game::Sas1);
         }

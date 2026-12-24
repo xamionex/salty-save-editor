@@ -3,7 +3,6 @@ mod common;
 use common::harness::Screen;
 use common::*;
 use eframe::egui;
-use sas_parser::Edition;
 use sas_parser::sas1::{SaveData as Sas1Save, SkillNode, SkillTreeCatalog};
 use salty_save_editor::app::SaveEditor;
 use salty_save_editor::config::SaveEditorConfig;
@@ -122,7 +121,7 @@ fn run_sas2(ui: &mut egui::Ui, world: &mut Sas2World) {
 fn sas2_stats_lists_the_sas2_fields_and_omits_kills_and_deaths() {
     let mut screen = Screen::new();
     let mut world = Sas2World {
-        editor: SaveEditor::with_config(SaveEditorConfig::default(), Edition::Sas2),
+        editor: SaveEditor::with_config(SaveEditorConfig::default()),
         save: sas2_save(),
     };
     world.save.hash_data = Some([0; 16]);

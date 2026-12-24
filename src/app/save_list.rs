@@ -226,7 +226,7 @@ impl SaveEditor {
         self.sas1_slot = None;
         self.file_path = None;
         self.error_message = None;
-        self.active_game = Some(self.edition.default_game());
+        self.active_game = Some(Game::Sas2);
         self.equipment_ui.reset();
         self.bestiary_ui.reset();
         self.skilltree_ui.reset();

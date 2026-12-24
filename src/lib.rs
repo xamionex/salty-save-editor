@@ -20,7 +20,7 @@ pub mod theme;
 
 use crate::app::SaveEditor;
 use crate::config::SaveEditorConfig;
-use sas_parser::{Edition, Game};
+use sas_parser::Game;
 use std::path::PathBuf;
 
 /// Parsed command line options for the save editor startup.
@@ -105,7 +105,7 @@ fn print_help(prog: &str) {
     eprintln!(
         "  --game-folder <path>  Use this game folder for this run without saving the config."
     );
-    eprintln!("  --test                Open the first save in the default save folder.");
+    eprintln!("  --test                Open the first save in the default save folders.");
     eprintln!("  --hide-lootdef-logging  Silence loot definition parsing logs.");
     eprintln!("  --hide-monster-logging  Silence monster catalog parsing logs.");
     eprintln!("  -h, --help            Show this help.");
@@ -130,17 +130,14 @@ fn apply_steam_deck_dpi_workaround() {
     }
 }
 
-/// Run the save editor edition. The edition decides the default supported game and config folder.
-pub fn run(edition: Edition) -> eframe::Result<()> {
+/// Open the save editor on the list of saves of both games.
+pub fn run() -> eframe::Result<()> {
     sas_ui::attach_parent_console();
     sas_ui::install_crash_log(
         log_dir(),
-        format!("{} Save Editor {}", edition.short_label(), env!("CARGO_PKG_VERSION")),
+        format!("Salty Save Editor {}", env!("CARGO_PKG_VERSION")),
     );
 
-    unsafe {
-        std::env::set_var("SAS_EDITION", edition.short_label());
-    }
     apply_steam_deck_dpi_workaround();
 
     let args: Vec<String> = std::env::args().collect();
@@ -148,12 +145,12 @@ pub fn run(edition: Edition) -> eframe::Result<()> {
         Ok(options) => options,
         Err(error) => {
             eprintln!("Argument error: {error}");
-            print_help(args.first().map(String::as_str).unwrap_or("save-editor"));
+            print_help(args.first().map(String::as_str).unwrap_or("salty-save-editor"));
             return Ok(());
         }
     };
     if startup.help {
-        print_help(args.first().map(String::as_str).unwrap_or("save-editor"));
+        print_help(args.first().map(String::as_str).unwrap_or("salty-save-editor"));
         return Ok(());
     }
     if startup.hide_lootdef_logging {
@@ -167,13 +164,13 @@ pub fn run(edition: Edition) -> eframe::Result<()> {
     let test_mode = startup.test;
     let startup_save = startup.save.clone().or_else(|| {
         if test_mode {
-            save_location::find_first_save(edition)
+            save_location::find_first_save()
         } else {
             None
         }
     });
     let test_error = if test_mode && startup_save.is_none() {
-        let dirs = save_location::candidate_dirs(edition);
+        let dirs = save_location::candidate_dirs();
         Some(format!(
             "No save found. Looked in: {}",
             dirs.iter()
@@ -185,7 +182,7 @@ pub fn run(edition: Edition) -> eframe::Result<()> {
         None
     };
 
-    let mut config = SaveEditorConfig::load(edition);
+    let mut config = SaveEditorConfig::load();
     let mut startup_error = None;
     if let Some(folder) = startup.game_folder.clone() {
         match sas_parser::detect_game_folder(&folder) {
@@ -200,8 +197,7 @@ pub fn run(edition: Edition) -> eframe::Result<()> {
         }
     }
     let mut builder = egui::ViewportBuilder::default().with_title(format!(
-        "{} Save Editor (v{})",
-        edition.short_label(),
+        "Salty Save Editor (v{})",
         env!("CARGO_PKG_VERSION")
     ));
     if config.save_window_position {
@@ -240,15 +236,12 @@ pub fn run(edition: Edition) -> eframe::Result<()> {
         }));
     }
 
-    let app_name = match edition {
-        Edition::Sas1 => "SaS1 Save Editor",
-        Edition::Sas2 => "SaS2 Save Editor",
-    };
+    let app_name = "Salty Save Editor";
     let result = eframe::run_native(
         app_name,
         options,
         Box::new(move |_cc| {
-            let mut app = SaveEditor::with_config(config, edition);
+            let mut app = SaveEditor::with_config(config);
             if let Some(error) = startup_error {
                 app.error_message = Some(error);
             }

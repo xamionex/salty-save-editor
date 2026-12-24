@@ -1,5 +1,4 @@
 use directories::BaseDirs;
-use sas_parser::Edition;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -256,19 +255,9 @@ impl Default for SaveEditorConfig {
 }
 
 impl SaveEditorConfig {
-    /// Shared config root for both editions: ~/.config/salty-save-editor.
+    /// Config folder: ~/.config/salty-save-editor.
     pub fn config_dir() -> Option<PathBuf> {
         BaseDirs::new().map(|bases| bases.config_dir().join("salty-save-editor"))
-    }
-
-    /// Per-game folder inside the shared config root.
-    pub fn game_dir(edition: Edition) -> Option<PathBuf> {
-        Self::config_dir().map(|root| {
-            root.join(match edition {
-                Edition::Sas1 => "sas1",
-                Edition::Sas2 => "sas2",
-            })
-        })
     }
 
     pub fn config_file() -> Option<PathBuf> {
@@ -289,13 +278,13 @@ impl SaveEditorConfig {
         }
     }
 
-    pub fn load(edition: Edition) -> Self {
+    pub fn load() -> Self {
         let root = Self::config_dir();
         let cfg = root
             .as_deref()
             .map(Self::load_from_root)
             .unwrap_or_default();
-        cfg.save(edition);
+        cfg.save();
         if let Some(root) = root {
             let _ = fs::create_dir_all(root.join("sas1"));
             let _ = fs::create_dir_all(root.join("sas2"));
@@ -394,7 +383,7 @@ impl SaveEditorConfig {
         }
     }
 
-    pub fn save(&self, _edition: Edition) {
+    pub fn save(&self) {
         let Some(config_path) = Self::config_file() else {
             return;
         };

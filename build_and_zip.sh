@@ -22,25 +22,23 @@ mkdir -p "$OUT_DIR"
 rm -rf staging
 mkdir -p staging
 
-for edition in sas1 sas2; do
-    BIN="${edition}-save-editor"
-    WIN_BIN="$WIN_DIR/${BIN}.exe"
-    LINUX_BIN="$LINUX_DIR/${BIN}"
-    WIN_ZIP="$OUT_DIR/${BIN}-windows.zip"
-    LINUX_ZIP="$OUT_DIR/${BIN}-linux.zip"
+BIN="salty-save-editor"
+WIN_BIN="$WIN_DIR/${BIN}.exe"
+LINUX_BIN="$LINUX_DIR/${BIN}"
+WIN_ZIP="$OUT_DIR/${BIN}-windows.zip"
+LINUX_ZIP="$OUT_DIR/${BIN}-linux.zip"
 
-    strip "$LINUX_BIN"
-    x86_64-w64-mingw32-strip "$WIN_BIN"
+strip "$LINUX_BIN"
+x86_64-w64-mingw32-strip "$WIN_BIN"
 
-    mkdir -p "staging/$edition/win" "staging/$edition/linux"
-    cp "$WIN_BIN" "staging/$edition/win/"
-    cp "$LINUX_BIN" "staging/$edition/linux/"
+mkdir -p staging/win staging/linux
+cp "$WIN_BIN" staging/win/
+cp "$LINUX_BIN" staging/linux/
 
-    rm -f "$WIN_ZIP" "$LINUX_ZIP"
-    (cd "staging/$edition/win" && 7z a -tzip -mx=9 -mpass=15 "../../../$WIN_ZIP" . >/dev/null)
-    (cd "staging/$edition/linux" && 7z a -tzip -mx=9 -mpass=15 "../../../$LINUX_ZIP" . >/dev/null)
-    echo "  - $WIN_ZIP"
-    echo "  - $LINUX_ZIP"
-done
+rm -f "$WIN_ZIP" "$LINUX_ZIP"
+(cd staging/win && 7z a -tzip -mx=9 -mpass=15 "../../$WIN_ZIP" . >/dev/null)
+(cd staging/linux && 7z a -tzip -mx=9 -mpass=15 "../../$LINUX_ZIP" . >/dev/null)
+echo "  - $WIN_ZIP"
+echo "  - $LINUX_ZIP"
 
 rm -rf staging
