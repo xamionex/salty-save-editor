@@ -176,6 +176,10 @@ pub struct SaveEditorConfig {
     /// Ask GitHub for a newer version on start. None = the user was not asked yet.
     #[serde(default)]
     pub check_updates: Option<bool>,
+
+    /// The version whose changelog the user has seen. "0" for users who come from a version without a changelog.
+    #[serde(default)]
+    pub last_version: Option<String>,
 }
 
 pub fn default_true() -> bool {
@@ -255,6 +259,7 @@ impl Default for SaveEditorConfig {
             always_load_all_results: false,
             theme: None,
             check_updates: None,
+            last_version: None,
         }
     }
 }
@@ -285,10 +290,19 @@ impl SaveEditorConfig {
 
     pub fn load() -> Self {
         let root = Self::config_dir();
-        let cfg = root
+        let used_before = root.as_deref().is_some_and(|root| {
+            let config_root = root.parent().unwrap_or_else(|| Path::new("."));
+            root.join("config.json").is_file()
+                || legacy_config_sources(config_root).iter().any(|path| path.is_file())
+        });
+        let mut cfg = root
             .as_deref()
             .map(Self::load_from_root)
             .unwrap_or_default();
+        if cfg.last_version.is_none() {
+            let version = if used_before { "0" } else { env!("CARGO_PKG_VERSION") };
+            cfg.last_version = Some(version.to_string());
+        }
         cfg.save();
         if let Some(root) = root {
             let _ = fs::create_dir_all(root.join("sas1"));

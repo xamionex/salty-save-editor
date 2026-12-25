@@ -445,10 +445,11 @@ impl SaveEditor {
     }
 
     /// The Proton or native question and the confirmation before closing a save.
-    pub(super) fn show_save_dialogs(&mut self, ctx: &egui::Context) {
+    /// Returns true while one of them is open, or when it is not known yet because the saves are still to be read.
+    pub(super) fn show_save_dialogs(&mut self, ctx: &egui::Context) -> bool {
         // One question at a time, the one about updates comes first.
         if self.config.check_updates.is_none() {
-            return;
+            return false;
         }
         if self.confirm_close {
             let mut answer = None;
@@ -473,10 +474,11 @@ impl SaveEditor {
                 Some(false) => self.confirm_close = false,
                 None => {}
             }
+            return true;
         }
 
         if self.has_save() {
-            return;
+            return false;
         }
         let question =
             self.save_list
@@ -488,7 +490,7 @@ impl SaveEditor {
                     _ => None,
                 });
         let Some((native, proton)) = question else {
-            return;
+            return self.save_list.columns.is_none();
         };
         let mut picked = None;
         egui::Modal::new(egui::Id::new("save_source_modal")).show(ctx, |ui| {
@@ -512,5 +514,6 @@ impl SaveEditor {
         if let Some(source) = picked {
             self.use_save_source(source);
         }
+        true
     }
 }

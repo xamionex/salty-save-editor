@@ -73,6 +73,7 @@ backup).
 - XNB export picker for any `Content` asset.
 - Window position and state persistence.
 - Optional check for a newer version on start. The editor asks first, and Settings -> Configure can change the answer.
+- Shows what changed after an update. The Changelog button at the top shows it again.
 
 ## Build
 
@@ -83,6 +84,8 @@ For Linux and Windows release zips:
     ./build_and_zip.sh
 
 They are written to `out/` as `salty-save-editor-linux.zip` and `salty-save-editor-windows.zip`.
+
+Add the changes of a new version to the top of `CHANGELOG.md`. The popup, the GitHub release and the Nexus changelog all use it, and the build fails without an entry.
 
 The `Cargo.toml` uses git dependencies on `sas-parser` and `sas-ui` with local `[patch]`
 blocks pointing at `../sas-parser` and `../sas-ui` for development. Comment out the patches

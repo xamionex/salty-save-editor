@@ -135,7 +135,9 @@ impl SaveEditor {
             );
         }
         ui.add_space(8.0);
-        self.update_setting(ui);
+        ui.heading("Updates");
+        let changed = sas_ui::Updates::checkbox(ui, &mut self.config.check_updates);
+        self.save_settings_if(changed);
     }
 
     fn display_settings(&mut self, ui: &mut egui::Ui) {

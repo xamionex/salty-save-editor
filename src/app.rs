@@ -24,7 +24,6 @@ use std::sync::atomic::Ordering;
 mod game_menu;
 mod save_list;
 mod settings;
-mod updates;
 pub use save_list::SaveList;
 pub use settings::SettingsTab;
 
@@ -150,7 +149,7 @@ pub struct SaveEditor {
     /// Asking before the open save is closed.
     pub confirm_close: bool,
 
-    updates: updates::Updates,
+    updates: sas_ui::Updates,
 
     pub settings_open: bool,
     pub settings_tab: SettingsTab,
@@ -217,6 +216,7 @@ impl SaveEditor {
         };
         let theme_customized = config.theme.is_some();
         let theme = config.theme.clone().unwrap_or_default();
+        let updates = sas_ui::Updates::new(crate::update::APP, config.last_version.as_deref());
         let mut app = Self {
             load_requested: false,
             active_game: Some(Game::Sas2),
@@ -295,7 +295,7 @@ impl SaveEditor {
             save_list: SaveList::default(),
             confirm_close: false,
 
-            updates: Default::default(),
+            updates,
 
             settings_open: false,
             settings_tab: SettingsTab::default(),
@@ -879,13 +879,20 @@ impl eframe::App for SaveEditor {
                     }
                 });
                 ui.menu_button("Game Paths", |ui| self.game_paths_menu(ui));
-                self.update_button(ui);
+                self.updates.buttons(ui);
             });
 
             self.show_settings_window(ui.ctx());
             self.show_theme_window(ui.ctx());
-            self.show_save_dialogs(ui.ctx());
-            self.check_for_updates(ui.ctx());
+            let busy = self.show_save_dialogs(ui.ctx());
+            if self.updates.show(
+                ui.ctx(),
+                &mut self.config.check_updates,
+                &mut self.config.last_version,
+                busy,
+            ) {
+                self.config.save();
+            }
 
             // Game folder status line for the game that is currently open.
             if self.active_game == Some(Game::Sas1) {

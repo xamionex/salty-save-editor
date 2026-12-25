@@ -42,6 +42,10 @@ jobs:
         with:
           key: ${{ matrix.target }}
 
+      - name: Test the changelog
+        if: matrix.platform == 'linux'
+        run: "cargo test --lib update::"
+
       - name: Install Zig
         if: matrix.platform == 'linux'
         uses: vercel-labs/setup-zig@v1
@@ -93,6 +97,13 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/') || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v6
+
+      # The apps read the changes of a newer version from here, so the changelog has to stay in this form.
+      - name: Write the release notes
+        run: |
+          awk '/^## / && ++n == 2 { print "<details>\n<summary>Older versions</summary>\n" } n { print } END { if (n > 1) print "\n</details>" }' CHANGELOG.md > notes.md
+
       - name: Download all artifacts
         uses: actions/download-artifact@v8
         with:
@@ -107,4 +118,5 @@ jobs:
           name: "Release: ${{ github.ref_name || github.sha }}"
           files: ./dist/*.zip
           prerelease: ${{ !startsWith(github.ref, 'refs/tags/') }}
+          body_path: ${{ startsWith(github.ref, 'refs/tags/') && 'notes.md' || '' }}
           generate_release_notes: true
