@@ -5,6 +5,7 @@ use sas_ui::AppInfo;
 pub const APP: AppInfo = AppInfo {
     name: "Salty Save Editor",
     repo: "xamionex/salty-save-editor",
+    binary: "salty-save-editor",
     version: env!("CARGO_PKG_VERSION"),
     changelog: include_str!("../CHANGELOG.md"),
     setting_hint: Some("You can change this in Settings -> Configure."),

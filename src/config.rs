@@ -177,6 +177,10 @@ pub struct SaveEditorConfig {
     #[serde(default)]
     pub check_updates: Option<bool>,
 
+    /// Whether to install a newer version without asking again. None until the user has answered.
+    #[serde(default)]
+    pub install_updates: Option<bool>,
+
     /// The version whose changelog the user has seen. "0" for users who come from a version without a changelog.
     #[serde(default)]
     pub last_version: Option<String>,
@@ -259,6 +263,7 @@ impl Default for SaveEditorConfig {
             always_load_all_results: false,
             theme: None,
             check_updates: None,
+            install_updates: None,
             last_version: None,
         }
     }

@@ -1,13 +1,17 @@
 # Changelog
 
+## 2.4.0
+- GitHub version: There is a separate version for Nexus Mods now, which never goes online
+- GitHub version: Install updates automatically, if you allow it
+
 ## 2.3.0
 - Show what changed after an update, and add a Changelog button at the top
-- Show what a new version changes when you hover its button
+- GitHub version: Show what a new version changes when you hover its button
 - Put backups in a "Save editor backups" folder next to savedata, so Steam Cloud can sync
 - Keep every numbered backup, and don't save when the backup fails
 
 ## 2.2.0
-- Check for a newer version on start, if you allow it
+- GitHub version: Check for a newer version on start, if you allow it
 - Start the open dialog in the save folder
 
 ## 2.1.0

@@ -887,8 +887,11 @@ impl eframe::App for SaveEditor {
             let busy = self.show_save_dialogs(ui.ctx());
             if self.updates.show(
                 ui.ctx(),
-                &mut self.config.check_updates,
-                &mut self.config.last_version,
+                sas_ui::UpdateSettings {
+                    check: &mut self.config.check_updates,
+                    install: &mut self.config.install_updates,
+                    last_version: &mut self.config.last_version,
+                },
                 busy,
             ) {
                 self.config.save();

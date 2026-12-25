@@ -72,7 +72,7 @@ backup).
 - Set a separate game folder for each game. SaS1 uses `sas1_game_path`, SaS2 uses `sas2_game_path`.
 - XNB export picker for any `Content` asset.
 - Window position and state persistence.
-- Optional check for a newer version on start. The editor asks first, and Settings -> Configure can change the answer.
+- The version from GitHub can check for a newer version on start and install it by itself. The editor asks first, and Settings -> Configure can change the answers. The version on Nexus Mods never goes online.
 - Shows what changed after an update. The Changelog button at the top shows it again.
 
 ## Build
@@ -83,9 +83,11 @@ For Linux and Windows release zips:
 
     ./build_and_zip.sh
 
-They are written to `out/` as `salty-save-editor-linux.zip` and `salty-save-editor-windows.zip`.
+They are written to `out/` as `salty-save-editor-linux-github.zip` and `salty-save-editor-windows-github.zip`.
+`./build_and_zip.sh nexus` makes the ones for Nexus Mods. Those are built with `--no-default-features`, which leaves out everything about updates.
 
 Add the changes of a new version to the top of `CHANGELOG.md`. The popup, the GitHub release and the Nexus changelog all use it, and the build fails without an entry.
+Start a line with `GitHub version: ` to leave it out of the Nexus version and the Nexus changelog.
 
 The `Cargo.toml` uses git dependencies on `sas-parser` and `sas-ui` with local `[patch]`
 blocks pointing at `../sas-parser` and `../sas-ui` for development. Comment out the patches

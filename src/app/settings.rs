@@ -134,10 +134,13 @@ impl SaveEditor {
                 "XWayland is not available. Disable Force XWayland or install XWayland.",
             );
         }
-        ui.add_space(8.0);
-        ui.heading("Updates");
-        let changed = sas_ui::Updates::checkbox(ui, &mut self.config.check_updates);
-        self.save_settings_if(changed);
+        if sas_ui::UPDATES {
+            ui.add_space(8.0);
+            ui.heading("Updates");
+            let config = &mut self.config;
+            let changed = sas_ui::Updates::checkboxes(ui, &mut config.check_updates, &mut config.install_updates);
+            self.save_settings_if(changed);
+        }
     }
 
     fn display_settings(&mut self, ui: &mut egui::Ui) {

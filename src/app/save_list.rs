@@ -447,8 +447,8 @@ impl SaveEditor {
     /// The Proton or native question and the confirmation before closing a save.
     /// Returns true while one of them is open, or when it is not known yet because the saves are still to be read.
     pub(super) fn show_save_dialogs(&mut self, ctx: &egui::Context) -> bool {
-        // One question at a time, the one about updates comes first.
-        if self.config.check_updates.is_none() {
+        // One question at a time, the ones about updates come first.
+        if sas_ui::has_update_question(self.config.check_updates, self.config.install_updates) {
             return false;
         }
         if self.confirm_close {

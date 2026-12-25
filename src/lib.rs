@@ -261,6 +261,7 @@ pub fn run() -> eframe::Result<()> {
     if let Err(error) = &result {
         let _ = sas_ui::write_crash_log(&log_dir(), &format!("{app_name}\n{error}\n"));
     }
+    sas_ui::restart_if_asked();
     result
 }
 
