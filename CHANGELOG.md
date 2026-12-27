@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.5.0
+- Add Style to the Settings menu, which changes how items and monsters look. Pick from five types: Classic, Cards, Icons, Slots and List
+- Styles can be changed further with your own rows, names, frames and sizes, and monsters can have a style of their own
+- The sizes for icons and names are in the Style window now. Yours are kept
+
 ## 2.4.0
 - GitHub version: There is a separate version for Nexus Mods now, which never goes online
 - GitHub version: Install updates automatically, if you allow it
