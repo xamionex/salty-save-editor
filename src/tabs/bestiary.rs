@@ -5,6 +5,7 @@ use crate::config::SaveEditorConfig;
 use crate::tabs::multisel::GridSel;
 use eframe::egui;
 use egui::Ui;
+use sas_ui::tiles::{Picture, Tile, TileEntry, TileGrid, TileGroup, TileSelection};
 use std::collections::{HashMap, HashSet};
 
 /// Everything the bestiary tab remembers between frames.
@@ -154,60 +155,24 @@ pub fn show(
 
             let mut categories: Vec<_> = grouped.keys().cloned().collect();
             categories.sort();
-            let groups: Vec<crate::tabs::tile_grid::TileGroup> = categories
+            let groups: Vec<TileGroup> = categories
                 .into_iter()
                 .map(|cat| {
-                    let entries = grouped
-                        .remove(&cat)
-                        .unwrap_or_default()
-                        .into_iter()
-                        .map(|entry| crate::tabs::tile_grid::TileEntry {
-                            id: entry.id,
-                            display_name: entry.title.clone(),
-                            extra_lines: 0,
-                        })
-                        .collect();
-                    crate::tabs::tile_grid::TileGroup {
-                        title: cat,
-                        entries,
-                        ..Default::default()
-                    }
+                    let entries = grouped.remove(&cat).unwrap_or_default();
+                    let entries = entries.into_iter().map(|entry| TileEntry::new(entry.id, &entry.title));
+                    TileGroup::new(cat, entries.collect())
                 })
                 .collect();
 
-            crate::tabs::tile_grid::tile_grid(
-                ui,
-                config.item_icon_size,
-                config.grid_font_size,
-                config.category_font_size,
-                &groups,
-                true,
-                crate::tabs::tile_grid::TileSelection {
-                    gsel: &mut state.grid_sel,
-                    selected: &mut state.selected,
-                    selected_many: &mut state.selected_many,
-                },
-                &mut |ui, entry, metrics, is_sel| {
-                    let Some(beast) = by_id.get(&entry.id) else {
-                        return crate::tabs::tile_grid::monster_tile(
-                            ui,
-                            None,
-                            &entry.display_name,
-                            metrics,
-                            is_sel,
-                            None,
-                        );
-                    };
-                    crate::tabs::tile_grid::monster_tile(
-                        ui,
-                        beast.texture.as_ref(),
-                        &beast.title,
-                        metrics,
-                        is_sel,
-                        None,
-                    )
-                },
-            );
+            let selection = TileSelection {
+                gsel: &mut state.grid_sel,
+                selected: &mut state.selected,
+                selected_many: &mut state.selected_many,
+            };
+            TileGrid::new(config.style.monsters()).show(ui, &groups, selection, |entry| {
+                let texture = by_id.get(&entry.id).and_then(|beast| beast.texture.as_ref());
+                Tile::new(texture.map(Picture::whole))
+            });
         });
     delay
 }

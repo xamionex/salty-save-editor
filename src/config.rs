@@ -23,12 +23,9 @@ pub struct SaveEditorConfig {
     #[serde(default)]
     pub sas1_save_source: Option<crate::save_folders::SaveSource>,
 
-    #[serde(default = "default_item_icon_size")]
-    pub item_icon_size: f32,
-
-    /// Font size of item/monster names in the item grids.
-    #[serde(default = "default_grid_font_size")]
-    pub grid_font_size: f32,
+    /// How the tiles of items and monsters look (Settings -> Style).
+    #[serde(default)]
+    pub style: sas_ui::TileStyles,
 
     /// Font size of the editor sidebars (item/bestiary detail panels).
     #[serde(default = "default_sidebar_font_size")]
@@ -37,10 +34,6 @@ pub struct SaveEditorConfig {
     /// Font size of the top tab bar.
     #[serde(default = "default_tabs_font_size")]
     pub tabs_font_size: f32,
-
-    /// Font size of the grid category headers (e.g. "Weapon - Greatsword").
-    #[serde(default = "default_category_font_size")]
-    pub category_font_size: f32,
 
     #[serde(default = "default_drag_sensitivity")]
     pub drag_value_sensitivity: f32,
@@ -195,20 +188,11 @@ pub fn default_upgrade_style() -> crate::tabs::multisel::UpgradeStyle {
     crate::tabs::multisel::UpgradeStyle::Digits
 }
 
-pub fn default_item_icon_size() -> f32 {
-    52.0
-}
-pub fn default_grid_font_size() -> f32 {
-    12.0
-}
 pub fn default_sidebar_font_size() -> f32 {
     14.0
 }
 pub fn default_tabs_font_size() -> f32 {
     14.0
-}
-pub fn default_category_font_size() -> f32 {
-    13.0
 }
 pub fn default_drag_sensitivity() -> f32 {
     0.025
@@ -222,11 +206,9 @@ impl Default for SaveEditorConfig {
             sas1_save_dir: None,
             sas2_save_dir: None,
             sas1_save_source: None,
-            item_icon_size: default_item_icon_size(),
-            grid_font_size: default_grid_font_size(),
+            style: Default::default(),
             sidebar_font_size: default_sidebar_font_size(),
             tabs_font_size: default_tabs_font_size(),
-            category_font_size: default_category_font_size(),
             drag_value_sensitivity: default_drag_sensitivity(),
             dummy_drag_value: 0.0,
             adjust_black_pearls_on_level_change: false,
@@ -327,7 +309,8 @@ impl SaveEditorConfig {
             .unwrap_or(false);
         if has_new_keys {
             let mut cfg = existing
-                .and_then(|obj| {
+                .and_then(|mut obj| {
+                    sas_ui::TileStyles::move_old_sizes(&mut obj);
                     serde_json::from_value::<Self>(serde_json::Value::Object(obj)).ok()
                 })
                 .unwrap_or_default();
@@ -355,6 +338,7 @@ impl SaveEditorConfig {
                 merged.insert(key, value);
             }
         }
+        sas_ui::TileStyles::move_old_sizes(&mut merged);
         let mut cfg =
             serde_json::from_value::<Self>(serde_json::Value::Object(merged)).unwrap_or_default();
         Self::fill_missing_game_paths(&mut cfg, config_root);
@@ -474,7 +458,20 @@ mod tests {
         let cfg = SaveEditorConfig::load_from_root(&root);
         assert_eq!(cfg.sas1_game_path, Some(PathBuf::from("/new/sas1")));
         assert_eq!(cfg.sas2_game_path, Some(PathBuf::from("/new/sas2")));
-        assert_eq!(cfg.grid_font_size, 14.0);
+        assert_eq!(cfg.style.items.name_size, 14.0);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn tile_sizes_of_older_versions_become_the_style() {
+        let dir = std::env::temp_dir().join(format!("salty-save-editor-config-style-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let old = r#"{"sas2_game_path":"/sas2","item_icon_size":80.0,"category_font_size":15.0,"tabs_font_size":16.0}"#;
+        fs::write(dir.join("config.json"), old).unwrap();
+        let cfg = SaveEditorConfig::load_from_root(&dir);
+        let _ = fs::remove_dir_all(&dir);
+        let items = sas_ui::TileStyle { picture_size: 80.0, category_size: 15.0, ..Default::default() };
+        assert_eq!(cfg.style, sas_ui::TileStyles { items, monsters: None });
+        assert_eq!(cfg.tabs_font_size, 16.0);
     }
 }

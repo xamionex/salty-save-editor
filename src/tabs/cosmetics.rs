@@ -4,38 +4,15 @@ use crate::config::SaveEditorConfig;
 use crate::looks::{CosmeticsBackend, PreviewPanel, Readiness, SlotSpec, SlotStyle};
 use eframe::egui;
 use egui::Ui;
-use std::collections::HashMap;
+use sas_ui::tiles::{Picture, Tile, TileEntry, TileGrid, TileGroup};
 
-/// Draws a preview image inside a fixed tile box, keeping its aspect ratio.
-/// The framed box is always the requested size, so tall and square previews share the same grid.
-pub fn tile_image(
-    ui: &mut Ui,
-    tex: &Option<egui::TextureHandle>,
-    tile_box: egui::Vec2,
-) -> egui::Response {
-    let (rect, response) = ui.allocate_exact_size(tile_box, egui::Sense::click());
-    let visuals = ui.style().interact(&response);
-    let mut stroke = visuals.bg_stroke;
-    if stroke.color.a() == 0 {
-        stroke = ui.visuals().widgets.noninteractive.bg_stroke;
-    }
-    ui.painter().rect(
-        rect,
-        2.0,
-        visuals.weak_bg_fill,
-        stroke,
-        egui::StrokeKind::Inside,
-    );
-    if let Some(tex) = tex {
-        let inner = rect.shrink2(ui.spacing().button_padding);
-        let size = tex.size_vec2();
-        let scale = (inner.width() / size.x.max(1.0))
-            .min(inner.height() / size.y.max(1.0))
-            .max(0.01);
-        let fitted = egui::Rect::from_center_size(inner.center(), size * scale);
-        egui::Image::from_texture(tex).paint_at(ui, fitted);
-    }
-    response
+/// How much higher than wide the pictures of whole bodies are.
+pub const BODY_TALL: f32 = 2.4;
+
+/// A preview, as large as it fits on the tile.
+pub fn preview_picture(texture: &egui::TextureHandle) -> Picture {
+    let whole = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+    Picture::part(texture.id(), whole, texture.size_vec2(), f32::INFINITY)
 }
 
 /// Draw the cosmetics tab for whichever game `backend` belongs to.
@@ -58,51 +35,20 @@ pub fn show(ui: &mut Ui, config: &SaveEditorConfig, backend: &mut dyn CosmeticsB
             show_preview(ui, &panel);
         });
 
-    egui::ScrollArea::both()
+    TileGrid::new(&config.style.items)
+        .scroll_area()
         .scroll_source(crate::tabs::tile_grid::grid_scroll_source(ui))
-        .auto_shrink([false; 2])
-        .show_viewport(ui, |ui, viewport| {
-            ui.style_mut().interaction.selectable_labels = false;
-            let overscan = 3.0 * (config.item_icon_size + 2.0 * ui.spacing().button_padding.x);
-            let cull_min = viewport.min.x - overscan;
-            let cull_max = viewport.max.x + overscan;
-
+        .show(ui, |ui| {
             // Game specific controls come first, so they scroll with everything else instead of being pinned above it.
             backend.draw_header(ui, config);
-            let specs = backend.slots();
-
-            // Compose every tile once. The grid callback needs the textures while `backend` is
-            // also borrowed by the button slots, so the tiles are collected up front.
-            let mut textures: HashMap<(usize, i32), Option<egui::TextureHandle>> = HashMap::new();
-            for spec in &specs {
-                if matches!(spec.style, SlotStyle::Tiles { .. }) {
-                    for choice in &spec.choices {
-                        let texture = backend.tile(&ctx, spec.id, choice.value);
-                        textures.insert((spec.id, choice.value), texture);
-                    }
-                }
-            }
-
-            let mut picked = None;
-            for spec in &specs {
+            for spec in backend.slots() {
                 match spec.style {
-                    SlotStyle::Tiles { tall } => show_tile_slot(
-                        ui,
-                        config,
-                        spec,
-                        tall,
-                        &textures,
-                        &mut picked,
-                        (cull_min, cull_max),
-                    ),
-                    SlotStyle::Buttons => show_button_slot(ui, config, backend, spec),
+                    SlotStyle::Tiles { tall } => show_tile_slot(ui, config, backend, &spec, tall),
+                    SlotStyle::Buttons => show_button_slot(ui, config, backend, &spec),
                     // Nothing in the game reads it, so only the dropdown fallback lists it.
                     SlotStyle::Unused => continue,
                 }
                 ui.add_space(6.0);
-            }
-            if let Some((slot, value)) = picked {
-                backend.set_value(slot, value);
             }
         });
 }
@@ -123,89 +69,40 @@ fn show_slot_header(ui: &mut Ui, spec: &SlotSpec, font_size: f32) {
     });
 }
 
-/// One cosmetic slot rendered as a single fixed-height row of sprite tiles.
+/// One cosmetic slot as tiles that show the character with each choice.
 fn show_tile_slot(
     ui: &mut Ui,
     config: &SaveEditorConfig,
+    backend: &mut dyn CosmeticsBackend,
     spec: &SlotSpec,
     tall: bool,
-    textures: &HashMap<(usize, i32), Option<egui::TextureHandle>>,
-    picked: &mut Option<(usize, i32)>,
-    cull_x: (f32, f32),
 ) {
-    let mut entries = Vec::with_capacity(spec.choices.len());
-    let mut meta: Vec<(i32, Option<[u8; 3]>, Option<egui::TextureHandle>)> =
-        Vec::with_capacity(spec.choices.len());
-    for choice in &spec.choices {
-        let id = meta.len();
-        entries.push(crate::tabs::tile_grid::TileEntry {
-            id,
-            display_name: choice.name.clone(),
-            extra_lines: 0,
-        });
-        meta.push((
-            choice.value,
-            choice.swatch,
-            textures.get(&(spec.id, choice.value)).cloned().flatten(),
-        ));
-    }
+    let entries = spec.choices.iter().enumerate();
+    let entries = entries.map(|(index, choice)| TileEntry::new(index, &choice.name));
+    let mut group = TileGroup::new(format!("{}:", spec.label), entries.collect());
+    group.suffix = spec.current.clone();
+    group.tall = if tall { BODY_TALL } else { 1.0 };
+    group.swatches =
+        config.cosmetic_color_swatches && spec.choices.iter().any(|choice| choice.swatch.is_some());
 
-    let icon_size = config.item_icon_size;
-    let swatch_h =
-        if config.cosmetic_color_swatches && meta.iter().any(|(_, swatch, _)| swatch.is_some()) {
-            10.0
-        } else {
-            0.0
-        };
-    let group = crate::tabs::tile_grid::TileGroup {
-        title: format!("{}:", spec.label),
-        title_suffix: spec.current.clone(),
-        entries,
-        extra_height: if tall { icon_size * 1.4 } else { 0.0 } + swatch_h,
-        center: true,
-    };
-    let selected = spec.selected;
-    let cells = crate::tabs::tile_grid::tile_grid_row(
+    let ctx = ui.ctx().clone();
+    let tiles = TileGrid::new(&config.style.items).group(
         ui,
         &group,
-        crate::tabs::tile_grid::TileRowOptions {
-            icon_size,
-            font_size: config.grid_font_size,
-            category_font_size: config.category_font_size,
-            wrap_names: true,
-            cull_x: Some(cull_x),
-            is_selected: &|id| selected == Some(meta[id].0),
-        },
-        &mut |ui, entry, metrics, is_sel| {
-            let (value, swatch, texture) = &meta[entry.id];
-            let tile_box = if tall {
-                egui::vec2(metrics.icon_size, metrics.icon_size * 2.4)
-            } else {
-                egui::vec2(metrics.icon_size, metrics.icon_size)
-            };
-            let response = tile_image(ui, texture, tile_box);
-            if swatch_h > 0.0 {
-                let (rect, _) =
-                    ui.allocate_exact_size(egui::vec2(tile_box.x, swatch_h), egui::Sense::hover());
-                if let Some([r, g, b]) = swatch {
-                    ui.painter()
-                        .rect_filled(rect, 1.0, egui::Color32::from_rgb(*r, *g, *b));
-                }
+        |&index| spec.selected == Some(spec.choices[index].value),
+        |entry| {
+            let choice = &spec.choices[entry.id];
+            let texture = backend.tile(&ctx, spec.id, choice.value);
+            Tile {
+                loading: texture.is_none(),
+                swatch: choice.swatch.map(|[r, g, b]| egui::Color32::from_rgb(r, g, b)),
+                hover: format!("Value {}", choice.value),
+                ..Tile::new(texture.as_ref().map(preview_picture))
             }
-            crate::tabs::tile_grid::wrapped_label(
-                ui,
-                &entry.display_name,
-                metrics.font_size,
-                is_sel,
-            );
-            if response.clicked() {
-                *picked = Some((spec.id, *value));
-            }
-            response.on_hover_text(format!("{} ({})", entry.display_name, value))
         },
     );
-    for cell in cells {
-        crate::tabs::tile_grid::paint_sel_outline(ui, cell.rect, cell.selected);
+    if let Some(tile) = tiles.iter().find(|tile| tile.response.clicked()) {
+        backend.set_value(spec.id, spec.choices[tile.id].value);
     }
 }
 
@@ -216,8 +113,8 @@ fn show_button_slot(
     backend: &mut dyn CosmeticsBackend,
     spec: &SlotSpec,
 ) {
-    let font_size = config.grid_font_size;
-    show_slot_header(ui, spec, config.category_font_size);
+    let font_size = config.style.items.name_size;
+    show_slot_header(ui, spec, config.style.items.category_size);
     let mut picked: Option<i32> = None;
     // Text-only slots, label selection disabled like the sprite rows.
     ui.horizontal_wrapped(|ui| {

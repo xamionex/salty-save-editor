@@ -161,6 +161,9 @@ pub struct SaveEditor {
     pub theme_window_open: bool,
     pub theme_editor: crate::theme::ThemeEditorState,
 
+    // How tiles look (Settings -> Style)
+    style_window: sas_ui::StyleWindow,
+
     // Modded -> vanilla conversion
     pub conversion_target_version: i32,
     pub conversion_just_happened: bool,
@@ -304,6 +307,7 @@ impl SaveEditor {
             theme_customized,
             theme_window_open: false,
             theme_editor: Default::default(),
+            style_window: Default::default(),
 
             conversion_target_version: 19,
             conversion_just_happened: false,
@@ -877,6 +881,10 @@ impl eframe::App for SaveEditor {
                         self.theme_window_open = true;
                         ui.close();
                     }
+                    if ui.button("Style").clicked() {
+                        self.style_window.open = true;
+                        ui.close();
+                    }
                 });
                 ui.menu_button("Game Paths", |ui| self.game_paths_menu(ui));
                 self.updates.buttons(ui);
@@ -884,6 +892,9 @@ impl eframe::App for SaveEditor {
 
             self.show_settings_window(ui.ctx());
             self.show_theme_window(ui.ctx());
+            if self.style_window.show(ui.ctx(), &mut self.config.style) {
+                self.config_save_timer = 0.1;
+            }
             let busy = self.show_save_dialogs(ui.ctx());
             if self.updates.show(
                 ui.ctx(),

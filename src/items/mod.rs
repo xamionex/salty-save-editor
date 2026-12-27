@@ -15,6 +15,12 @@ pub struct Icon {
     pub uv: Rect,
 }
 
+impl Icon {
+    pub fn picture(&self) -> sas_ui::tiles::Picture {
+        sas_ui::tiles::Picture::cell(self.texture.id, self.uv)
+    }
+}
+
 /// Count and upgrade of one stack. For artifacts the upgrade slot carries the seed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ItemParams {

@@ -4,6 +4,7 @@ use super::{
 };
 use crate::config::SaveEditorConfig;
 use crate::player_preview::{CosmeticSelection, PlayerPreview, PreviewView};
+use crate::tabs::cosmetics::{BODY_TALL, preview_picture};
 use eframe::egui;
 use egui::Ui;
 use sas_parser::SaveData;
@@ -16,6 +17,7 @@ use sas_parser::cosmetics::{
 };
 use sas_parser::loot_catalog::LootCatalog;
 use sas_parser::monster_catalog::MonsterCatalog;
+use sas_ui::tiles::{Tile, TileEntry, TileGrid, TileGroup};
 use std::path::Path;
 
 /// The starting item each crime grants, in cosmetic[9] order (CrimeCatalog).
@@ -247,10 +249,6 @@ impl Sas2Looks<'_> {
             }
         }
 
-        let icon_size = config.item_icon_size;
-        let font_size = config.grid_font_size;
-        let tile_box = egui::vec2(icon_size, icon_size * 2.4);
-
         // Same block layout as the Sex and Ancestry slots: a header line, then a note line (always present, so nothing jumps around when the selection changes), then the tiles.
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new("Body:").strong());
@@ -288,37 +286,32 @@ impl Sas2Looks<'_> {
             }
         });
 
-        ui.horizontal_wrapped(|ui| {
-            ui.style_mut().interaction.selectable_labels = false;
-            for (value, label, tex) in tiles {
-                let selected = value == effective;
-                ui.vertical(|ui| {
-                    let response = crate::tabs::cosmetics::tile_image(ui, &tex, tile_box);
-                    crate::tabs::multisel::paint_sel_outline(ui, response.rect, selected);
-                    ui.set_max_width(response.rect.width().max(icon_size) + 5.0);
-                    ui.add(
-                        egui::Label::new(
-                            egui::RichText::new(&label).size(font_size).color(if selected {
-                                egui::Color32::LIGHT_GREEN
-                            } else {
-                                ui.visuals().text_color()
-                            }),
-                        )
-                        .wrap_mode(egui::TextWrapMode::Extend)
-                        .halign(egui::Align::Center)
-                        .show_tooltip_when_elided(false),
-                    );
-                    if response.clicked() {
-                        *self.hazeburnt_override = Some(value);
-                    }
-                    response.on_hover_text(if value {
+        let entries = tiles.iter().map(|(value, label, _)| TileEntry::new(*value, label));
+        let mut group = TileGroup::new("", entries.collect());
+        group.tall = BODY_TALL;
+        let shown = TileGrid::new(&config.style.items).group(
+            ui,
+            &group,
+            |&value| value == effective,
+            |entry| {
+                let texture = tiles.iter().find(|(value, ..)| *value == entry.id);
+                let texture = texture.and_then(|(_, _, texture)| texture.as_ref());
+                Tile {
+                    loading: texture.is_none(),
+                    hover: if entry.id {
                         "Burnt body: the game swaps the skin and every color to its burnt (gray) variant."
                     } else {
                         "Human body: the normal skin and color palette."
-                    });
-                });
-            }
-        });
+                    }
+                    .to_string(),
+                    ..Tile::new(texture.map(preview_picture))
+                }
+            },
+        );
+        if let Some(tile) = shown.iter().find(|tile| tile.response.clicked()) {
+            *self.hazeburnt_override = Some(tile.id);
+        }
+        ui.add_space(6.0);
     }
 
     /// Loot name -> display title, using the loaded catalog when available.

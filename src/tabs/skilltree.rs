@@ -286,7 +286,7 @@ pub fn show(
         }
 
         // Show small currency icons with counts
-        let icon_size = config.item_icon_size * 0.5;
+        let icon_size = config.style.items.single_picture_size() * 0.5;
         for (currency, label, name) in [
             (Currency::Black, "Black", terms.black),
             (Currency::Gray, "Gray", terms.gray),

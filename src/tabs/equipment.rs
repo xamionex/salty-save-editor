@@ -5,9 +5,10 @@ use crate::items::{
     CatalogEntry, DefView, Icon, InvEntry, ItemBackend, ItemParams, SlotGroup, Target, UpgradeField,
 };
 use crate::tabs::EquipmentSubTab;
-use crate::tabs::multisel::GridSel;
+use crate::tabs::multisel::{GridSel, count_badge, seed_badge, upgrade_badge};
 use eframe::egui;
 use egui::{Response, ScrollArea, Ui};
+use sas_ui::tiles::{Tile, TileEntry, TileGrid, TileGroup, TileSelection};
 use std::collections::{HashMap, HashSet};
 
 /// Everything the equipment tab remembers between frames.
@@ -468,8 +469,6 @@ fn show_inventory(
     });
 
     let stockpile_mode = state.subtab == EquipmentSubTab::Stockpile;
-    let icon_size = config.item_icon_size;
-    let font_size = config.grid_font_size;
     let mut selected_local = state.selected;
     let full_width = ui.available_width();
     let min_size = 250.0;
@@ -697,7 +696,7 @@ fn show_inventory(
     }
     let mut categories: Vec<_> = grouped.keys().cloned().collect();
     categories.sort();
-    let groups: Vec<crate::tabs::tile_grid::TileGroup> = categories
+    let groups: Vec<TileGroup> = categories
         .into_iter()
         .map(|cat| {
             let entries = grouped
@@ -705,68 +704,33 @@ fn show_inventory(
                 .unwrap_or_default()
                 .into_iter()
                 .filter_map(|orig_idx| {
-                    view.entries
-                        .get(&orig_idx)
-                        .map(|entry| crate::tabs::tile_grid::TileEntry {
-                            id: orig_idx,
-                            display_name: entry.title.clone(),
-                            extra_lines: 0,
-                        })
+                    let entry = view.entries.get(&orig_idx)?;
+                    Some(TileEntry::new(orig_idx, &entry.title))
                 })
                 .collect();
-            crate::tabs::tile_grid::TileGroup {
-                title: cat,
-                entries,
-                ..Default::default()
-            }
+            TileGroup::new(cat, entries)
         })
         .collect();
 
     egui::CentralPanel::default()
         .frame(egui::Frame::central_panel(&ui.style()).inner_margin(egui::Margin::same(2)))
         .show(ui, |ui| {
-            crate::tabs::tile_grid::tile_grid(
-                ui,
-                icon_size,
-                font_size,
-                config.category_font_size,
-                &groups,
-                true,
-                crate::tabs::tile_grid::TileSelection {
-                    gsel: &mut state.grid_sel,
-                    selected: &mut selected_local,
-                    selected_many: &mut state.selected_many,
-                },
-                &mut |ui, entry, metrics, is_sel| {
-                    let Some(item) = view.entries.get(&entry.id) else {
-                        return crate::tabs::tile_grid::placeholder_tile(ui, metrics.icon_size);
-                    };
-                    let response = draw_image_button(ui, item.icon.as_ref(), metrics.icon_size);
-                    if let Some(seed) = item.seed {
-                        crate::tabs::multisel::paint_seed_badge(
-                            ui,
-                            response.rect,
-                            config.artifact_seed_style,
-                            seed,
-                        );
-                    }
-                    crate::tabs::multisel::paint_upgrade_badge(
-                        ui,
-                        response.rect,
-                        config.upgrade_style,
-                        item.badge_level,
-                    );
-                    crate::tabs::multisel::paint_count_badge(ui, response.rect, item.count);
-                    ui.set_max_width(response.rect.width());
-                    crate::tabs::tile_grid::wrapped_label(
-                        ui,
-                        &item.title,
-                        metrics.font_size,
-                        is_sel,
-                    );
-                    response
-                },
-            );
+            let selection = TileSelection {
+                gsel: &mut state.grid_sel,
+                selected: &mut selected_local,
+                selected_many: &mut state.selected_many,
+            };
+            TileGrid::new(&config.style.items).show(ui, &groups, selection, |entry| {
+                let Some(item) = view.entries.get(&entry.id) else {
+                    return Tile::default();
+                };
+                let seed = item.seed.and_then(|seed| seed_badge(config.artifact_seed_style, seed));
+                let level = upgrade_badge(config.upgrade_style, item.badge_level);
+                Tile {
+                    badges: seed.into_iter().chain(level).chain(count_badge(item.count)).collect(),
+                    ..Tile::new(item.icon.as_ref().map(Icon::picture))
+                }
+            });
         });
 
     state.selected = selected_local;
@@ -988,8 +952,6 @@ fn show_add_items(
             .push(entry);
     }
 
-    let icon_size = config.item_icon_size;
-    let font_size = config.grid_font_size;
     let full_width = ui.available_width();
     let min_size = 250.0;
     let panel_width = if config.add_items_panel_width > 0.0 {
@@ -1098,24 +1060,12 @@ fn show_add_items(
 
     let mut categories: Vec<_> = grouped.keys().cloned().collect();
     categories.sort();
-    let groups: Vec<crate::tabs::tile_grid::TileGroup> = categories
+    let groups: Vec<TileGroup> = categories
         .into_iter()
         .map(|cat| {
-            let entries = grouped
-                .remove(&cat)
-                .unwrap_or_default()
-                .into_iter()
-                .map(|entry| crate::tabs::tile_grid::TileEntry {
-                    id: entry.id,
-                    display_name: entry.title.clone(),
-                    extra_lines: 0,
-                })
-                .collect();
-            crate::tabs::tile_grid::TileGroup {
-                title: cat,
-                entries,
-                ..Default::default()
-            }
+            let entries = grouped.remove(&cat).unwrap_or_default();
+            let entries = entries.into_iter().map(|entry| TileEntry::new(entry.id, &entry.title));
+            TileGroup::new(cat, entries.collect())
         })
         .collect();
     let by_id: HashMap<usize, &CatalogEntry> =
@@ -1124,33 +1074,15 @@ fn show_add_items(
     egui::CentralPanel::default()
         .frame(egui::Frame::central_panel(&ui.style()).inner_margin(egui::Margin::same(2)))
         .show(ui, |ui| {
-            crate::tabs::tile_grid::tile_grid(
-                ui,
-                icon_size,
-                font_size,
-                config.category_font_size,
-                &groups,
-                true,
-                crate::tabs::tile_grid::TileSelection {
-                    gsel: &mut state.catalog_grid_sel,
-                    selected: &mut state.catalog_selected,
-                    selected_many: &mut state.catalog_selected_many,
-                },
-                &mut |ui, entry, metrics, is_sel| {
-                    let Some(item) = by_id.get(&entry.id) else {
-                        return crate::tabs::tile_grid::placeholder_tile(ui, metrics.icon_size);
-                    };
-                    let response = draw_image_button(ui, item.icon.as_ref(), metrics.icon_size);
-                    ui.set_max_width(response.rect.width());
-                    crate::tabs::tile_grid::wrapped_label(
-                        ui,
-                        &item.title,
-                        metrics.font_size,
-                        is_sel,
-                    );
-                    response
-                },
-            );
+            let selection = TileSelection {
+                gsel: &mut state.catalog_grid_sel,
+                selected: &mut state.catalog_selected,
+                selected_many: &mut state.catalog_selected_many,
+            };
+            TileGrid::new(&config.style.items).show(ui, &groups, selection, |entry| {
+                let icon = by_id.get(&entry.id).and_then(|item| item.icon.as_ref());
+                Tile::new(icon.map(Icon::picture))
+            });
         });
 
     delay
